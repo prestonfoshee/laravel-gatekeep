@@ -7,6 +7,7 @@ namespace Gatekeep\Saml;
 use Carbon\CarbonImmutable;
 use DOMComment;
 use DOMDocument;
+use Gatekeep\Contracts\AttributeMapper;
 use Gatekeep\Contracts\ProtocolDriver;
 use Gatekeep\Contracts\ReplayGuard;
 use Gatekeep\Enums\Protocol;
@@ -34,6 +35,7 @@ final class SamlDriver implements ProtocolDriver
         private readonly SamlErrorMapper $errors,
         private readonly ReplayGuard $replay,
         private readonly SafeRedirect $redirects,
+        private readonly AttributeMapper $attributes,
     ) {}
 
     public function protocol(): Protocol
@@ -134,7 +136,7 @@ final class SamlDriver implements ProtocolDriver
             $this->assertWithinConfiguredSkew($xml, $auth->getLastAssertionNotOnOrAfter());
             $this->claimAssertion($connection, $auth);
 
-            return $this->userFrom($auth);
+            return $this->userFrom($connection, $auth);
         } finally {
             $_POST = $previousPost;
 
@@ -260,7 +262,7 @@ final class SamlDriver implements ProtocolDriver
         return $document;
     }
 
-    private function userFrom(Auth $auth): SsoUser
+    private function userFrom(SsoConnection $connection, Auth $auth): SsoUser
     {
         $nameId = $auth->getNameId();
 
@@ -270,46 +272,16 @@ final class SamlDriver implements ProtocolDriver
 
         /** @var array<array-key, mixed> $attributes */
         $attributes = $auth->getAttributes();
-        $email = $this->attribute($attributes, 'email', 'mail', 'Email') ?? $nameId;
+        $mapped = $this->attributes->map($connection, $attributes);
 
         return new SsoUser(
             id: $nameId,
-            email: $email,
-            firstName: $this->attribute($attributes, 'first_name', 'firstName', 'givenName'),
-            lastName: $this->attribute($attributes, 'last_name', 'lastName', 'surname'),
-            groups: [],
+            email: $mapped->email ?? $nameId,
+            firstName: $mapped->firstName,
+            lastName: $mapped->lastName,
+            groups: $mapped->groups,
             raw: $attributes,
         );
-    }
-
-    /**
-     * @param  array<array-key, mixed>  $attributes
-     */
-    private function attribute(array $attributes, string ...$names): ?string
-    {
-        foreach ($names as $name) {
-            if (! array_key_exists($name, $attributes)) {
-                continue;
-            }
-
-            $values = $attributes[$name];
-
-            if (is_string($values) && $values !== '') {
-                return $values;
-            }
-
-            if (! is_array($values)) {
-                continue;
-            }
-
-            foreach ($values as $value) {
-                if (is_string($value) && $value !== '') {
-                    return $value;
-                }
-            }
-        }
-
-        return null;
     }
 
     /**

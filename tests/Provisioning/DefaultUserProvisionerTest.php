@@ -1,0 +1,202 @@
+<?php
+
+declare(strict_types=1);
+
+use Gatekeep\Contracts\UserProvisioner;
+use Gatekeep\Events\SsoUserProvisioned;
+use Gatekeep\Events\SsoUserUpdated;
+use Gatekeep\Exceptions\ProvisioningDenied;
+use Gatekeep\Facades\Gatekeep;
+use Gatekeep\Models\SsoIdentity;
+use Gatekeep\Provisioning\DefaultUserProvisioner;
+use Gatekeep\Tests\Fixtures\User;
+use Gatekeep\Tests\Support\StaticProvisioner;
+use Gatekeep\ValueObjects\SsoUser;
+use Illuminate\Support\Facades\Event;
+
+beforeEach(function () {
+    config()->set('gatekeep.user_model', User::class);
+    config()->set('gatekeep.provisioning.jit', true);
+    config()->set('gatekeep.provisioning.update_on_login', true);
+    config()->set('gatekeep.provisioning.provisioner', DefaultUserProvisioner::class);
+});
+
+it('creates a user and identity on the first login', function () {
+    Event::fake([SsoUserProvisioned::class, SsoUserUpdated::class]);
+    $connection = ssoConnection();
+
+    $account = provisioner()->provision($connection, ssoUser());
+
+    expect($account)->toBeInstanceOf(User::class)
+        ->and($account->email)->toBe('alice@acme.com')
+        ->and($account->first_name)->toBe('Alice')
+        ->and($account->last_name)->toBe('Adams')
+        ->and(User::query()->count())->toBe(1)
+        ->and(SsoIdentity::query()->count())->toBe(1)
+        ->and($account->ssoIdentities()->count())->toBe(1)
+        ->and(SsoIdentity::query()->first()?->subject)->toBe('subject-1');
+
+    Event::assertDispatched(SsoUserProvisioned::class, function (SsoUserProvisioned $event) use ($connection): bool {
+        return $event->connectionId === $connection->id
+            && $event->subject === 'subject-1'
+            && provisionerEventIsSafe($event);
+    });
+    Event::assertNotDispatched(SsoUserUpdated::class);
+});
+
+it('updates names on the second login and keeps the same identity', function () {
+    Event::fake([SsoUserProvisioned::class, SsoUserUpdated::class]);
+    $connection = ssoConnection();
+    $provisioner = provisioner();
+
+    $first = $provisioner->provision($connection, ssoUser());
+    $second = $provisioner->provision($connection, ssoUser(firstName: 'Alicia', lastName: 'Adamson'));
+
+    expect($second->is($first))->toBeTrue()
+        ->and($second->fresh()?->first_name)->toBe('Alicia')
+        ->and($second->fresh()?->last_name)->toBe('Adamson')
+        ->and(User::query()->count())->toBe(1)
+        ->and(SsoIdentity::query()->count())->toBe(1);
+
+    Event::assertDispatchedTimes(SsoUserProvisioned::class, 1);
+    Event::assertDispatchedTimes(SsoUserUpdated::class, 1);
+});
+
+it('links an existing user only when the email domain belongs to the connection', function () {
+    $connection = ssoConnection();
+    $existing = User::query()->create(['email' => 'alice@acme.com', 'first_name' => 'Old']);
+
+    $account = provisioner()->provision($connection, ssoUser(firstName: 'Alice'));
+
+    expect($account->is($existing))->toBeTrue()
+        ->and(User::query()->count())->toBe(1)
+        ->and($existing->fresh()?->ssoIdentities()->where('subject', 'subject-1')->exists())->toBeTrue()
+        ->and($existing->fresh()?->first_name)->toBe('Alice');
+});
+
+it('does not link a user from a foreign domain', function () {
+    $connection = ssoConnection();
+    $foreign = User::query()->create(['email' => 'eve@evil.test', 'first_name' => 'Eve']);
+
+    $account = provisioner()->provision($connection, ssoUser(email: 'eve@evil.test'));
+
+    expect($account->is($foreign))->toBeFalse()
+        ->and($foreign->fresh()?->ssoIdentities()->exists())->toBeFalse()
+        ->and(User::query()->count())->toBe(2)
+        ->and(SsoIdentity::query()->where('subject', 'subject-1')->first()?->user?->is($account))->toBeTrue();
+});
+
+it('denies an unknown user when jit is off', function () {
+    config()->set('gatekeep.provisioning.jit', false);
+    $connection = ssoConnection();
+
+    expect(fn () => provisioner()->provision($connection, ssoUser()))
+        ->toThrow(ProvisioningDenied::class);
+
+    expect(User::query()->count())->toBe(0)
+        ->and(SsoIdentity::query()->count())->toBe(0);
+});
+
+it('lets the connection provisioning json override the global flags', function () {
+    config()->set('gatekeep.provisioning.jit', true);
+    config()->set('gatekeep.provisioning.update_on_login', false);
+    $connection = ssoConnection([
+        'provisioning' => [
+            'jit' => false,
+            'update_on_login' => true,
+        ],
+    ]);
+    $existing = User::query()->create(['email' => 'alice@acme.com', 'first_name' => 'Old']);
+
+    $account = provisioner()->provision($connection, ssoUser(firstName: 'Alice'));
+
+    expect($account->is($existing))->toBeTrue()
+        ->and($existing->fresh()?->first_name)->toBe('Alice');
+
+    $blocked = ssoConnection([
+        'tenant_key' => 'blocked',
+        'name' => 'Blocked',
+        'domains' => ['blocked.test'],
+        'provisioning' => ['jit' => false],
+    ]);
+
+    expect(fn () => provisioner()->provision($blocked, ssoUser(id: 'other', email: 'a@blocked.test')))
+        ->toThrow(ProvisioningDenied::class);
+});
+
+it('refuses to create a user outside the connection allowed domains', function () {
+    $connection = ssoConnection([
+        'domains' => ['acme.com', 'extra.test'],
+        'provisioning' => ['allowed_domains' => ['acme.com']],
+    ]);
+    $existing = User::query()->create(['email' => 'bob@extra.test']);
+
+    expect(fn () => provisioner()->provision($connection, ssoUser(email: 'bob@extra.test')))
+        ->toThrow(ProvisioningDenied::class);
+
+    expect($existing->fresh()?->ssoIdentities()->exists())->toBeFalse()
+        ->and(User::query()->count())->toBe(1);
+});
+
+it('passes mapped groups to the hook and ignores them when no hook is set', function () {
+    $connection = ssoConnection();
+    $seen = null;
+
+    Gatekeep::mapGroupsUsing(function (array $groups, User $user, $mappedConnection) use (&$seen, $connection): void {
+        $seen = [$groups, $user->email, $mappedConnection->is($connection)];
+    });
+
+    provisioner()->provision($connection, ssoUser(groups: ['employees', 'admins']));
+
+    expect($seen)->toBe([['employees', 'admins'], 'alice@acme.com', true]);
+});
+
+it('resolves a custom provisioner class from config', function () {
+    config()->set('gatekeep.provisioning.provisioner', StaticProvisioner::class);
+
+    $provisioner = app(UserProvisioner::class);
+    $account = $provisioner->provision(ssoConnection(), ssoUser());
+
+    expect($provisioner)->toBeInstanceOf(StaticProvisioner::class)
+        ->and($account->email)->toBe('provisioned-by-custom@acme.com')
+        ->and(SsoIdentity::query()->count())->toBe(0);
+});
+
+function provisioner(): DefaultUserProvisioner
+{
+    $resolved = app(UserProvisioner::class);
+
+    expect($resolved)->toBeInstanceOf(DefaultUserProvisioner::class);
+
+    return $resolved;
+}
+
+/**
+ * @param  list<string>  $groups
+ */
+function ssoUser(
+    string $id = 'subject-1',
+    string $email = 'alice@acme.com',
+    ?string $firstName = 'Alice',
+    ?string $lastName = 'Adams',
+    array $groups = [],
+): SsoUser {
+    return new SsoUser(
+        id: $id,
+        email: $email,
+        firstName: $firstName,
+        lastName: $lastName,
+        groups: $groups,
+        raw: ['secret' => 'RAW-ASSERTION-SECRET'],
+    );
+}
+
+function provisionerEventIsSafe(object $event): bool
+{
+    $encoded = json_encode($event);
+
+    return is_string($encoded)
+        && ! str_contains($encoded, 'RAW-ASSERTION-SECRET')
+        && ! str_contains($encoded, 'samlp:Response')
+        && ! str_contains($encoded, 'PRIVATE KEY');
+}

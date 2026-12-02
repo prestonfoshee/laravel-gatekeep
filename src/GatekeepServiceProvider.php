@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace Gatekeep;
 
+use Gatekeep\Attributes\ConfigurableAttributeMapper;
 use Gatekeep\Console\GenerateSpCertificateCommand;
 use Gatekeep\Console\PromoteSpCertificateCommand;
 use Gatekeep\Console\PruneReplayCacheCommand;
 use Gatekeep\Console\RefreshMetadataCommand;
 use Gatekeep\Console\RetireSpCertificateCommand;
+use Gatekeep\Contracts\AttributeMapper;
 use Gatekeep\Contracts\ConnectionRepository;
 use Gatekeep\Contracts\HostResolver;
 use Gatekeep\Contracts\ReplayGuard;
@@ -98,6 +100,8 @@ final class GatekeepServiceProvider extends PackageServiceProvider
                 default => throw new InvalidArgumentException('gatekeep.replay.store must be database or cache.'),
             };
         });
+
+        $this->app->singleton(AttributeMapper::class, ConfigurableAttributeMapper::class);
 
         $this->app->bind(UserProvisioner::class, function (Application $app): UserProvisioner {
             $class = config('gatekeep.provisioning.provisioner');

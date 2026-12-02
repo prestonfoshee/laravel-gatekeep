@@ -324,15 +324,15 @@ return [
 
 ### Phase 4: JIT provisioning, attribute mapping, events
 
-- [ ] `ConfigurableAttributeMapper` with presets: `okta`, `entra` (schemas.xmlsoap claim URIs), `google`, `generic`
+- [x] `ConfigurableAttributeMapper` with presets: `okta`, `entra` (schemas.xmlsoap claim URIs), `google`, `generic`
 
-- [ ] `DefaultUserProvisioner`: find via `SsoIdentity` → else safe email-link (Section 8) → else create (if JIT); update on login; `HasSsoIdentities` trait for user model
+- [x] `DefaultUserProvisioner`: find via `SsoIdentity` → else safe email-link (Section 8) → else create (if JIT); update on login; `HasSsoIdentities` trait for user model
 
-- [ ] Group → role mapping hook (`Gatekeep::mapGroupsUsing(fn)`)
+- [x] Group → role mapping hook (`Gatekeep::mapGroupsUsing(fn)`)
 
-- [ ] Events: `SsoLoginAttempting`, `SsoLoginSucceeded`, `SsoLoginFailed`, `SsoUserProvisioned`, `SsoUserUpdated`
+- [x] Events: `SsoLoginAttempting`, `SsoLoginSucceeded`, `SsoLoginFailed`, `SsoUserProvisioned`, `SsoUserUpdated`
 
-- [ ] Login: `Auth::guard()->login()`, session regenerate, redirect intended/home
+- [x] Login: `Auth::guard()->login()`, session regenerate, redirect intended/home
   **Acceptance:** First login creates user + identity. Second login updates names. A user from a foreign domain is never linked by email. JIT off + unknown user → `ProvisioningDenied`.
   **Tests:** Each preset maps fixture attributes. Events dispatched with payloads (no raw assertion). Custom provisioner binding is respected.
   
