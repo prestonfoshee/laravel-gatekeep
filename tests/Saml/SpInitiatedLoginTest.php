@@ -298,8 +298,9 @@ it('drops a protocol relative relay state', function () {
     expect((string) $response->headers->get('Location'))->not->toContain('evil.example');
 });
 
-it('returns provisioning denied when no provisioner is bound', function () {
+it('returns provisioning denied when the configured provisioner class does not exist', function () {
     app()->forgetInstance(UserProvisioner::class);
+    config()->set('gatekeep.provisioning.provisioner', 'Gatekeep\\Provisioning\\MissingProvisioner');
     $connection = samlConnection();
     $requestId = startSamlLogin($connection);
 

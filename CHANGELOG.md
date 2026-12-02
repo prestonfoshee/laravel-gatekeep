@@ -4,6 +4,7 @@
 
 ### Added
 
+- JIT provisioning through `DefaultUserProvisioner`, with safe email linking, Okta, Entra, Google, and generic attribute presets, group mapping, and login events.
 - IdP-initiated SAML login, disabled by default, with a per-connection override. Unsolicited responses are accepted only when they omit `InResponseTo`.
 - Identity-provider metadata import from an XML upload or an HTTPS URL, with SSRF, XXE, and size limits, plus `gatekeep:refresh-metadata` and the `IdpMetadataRefreshed` and `IdpCertificateChanged` events.
 - Overlapping IdP certificate validation, and service-provider certificate rotation via `gatekeep:sp-cert:generate`, `gatekeep:sp-cert:promote`, and `gatekeep:sp-cert:retire`.

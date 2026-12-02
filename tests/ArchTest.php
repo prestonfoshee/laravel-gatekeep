@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Gatekeep\Contracts\AttributeMapper;
 use Gatekeep\Contracts\ConnectionRepository;
 use Gatekeep\Contracts\ProtocolDriver;
 use Gatekeep\Contracts\ReplayGuard;
 use Gatekeep\Contracts\TenantResolver;
+use Gatekeep\Contracts\UserProvisioner;
 use Gatekeep\DriverManager;
 use Gatekeep\Exceptions\SsoException;
 use Gatekeep\Facades\Gatekeep as GatekeepFacade;
@@ -37,6 +39,25 @@ arch('repositories are final')
     ->expect('Gatekeep\Repositories')
     ->toBeFinal()
     ->toImplement(ConnectionRepository::class);
+
+arch('events are final readonly classes')
+    ->expect('Gatekeep\Events')
+    ->toBeFinal()
+    ->toBeReadonly();
+
+arch('attribute mappers are final')
+    ->expect('Gatekeep\Attributes')
+    ->toBeFinal()
+    ->toImplement(AttributeMapper::class);
+
+arch('provisioners are final')
+    ->expect('Gatekeep\Provisioning')
+    ->toBeFinal()
+    ->toImplement(UserProvisioner::class);
+
+arch('model concerns are traits')
+    ->expect('Gatekeep\Concerns')
+    ->toBeTraits();
 
 arch('value objects are final readonly classes')
     ->expect('Gatekeep\ValueObjects')

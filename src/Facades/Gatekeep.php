@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Facade;
 /**
  * @method static \Gatekeep\Gatekeep extend(string $driver, \Closure $callback)
  * @method static mixed driver(string|null $driver = null)
+ * @method static \Gatekeep\Gatekeep mapGroupsUsing(\Closure $callback)
  *
  * @see \Gatekeep\Gatekeep
  */

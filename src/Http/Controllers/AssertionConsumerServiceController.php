@@ -7,6 +7,9 @@ namespace Gatekeep\Http\Controllers;
 use Gatekeep\Contracts\ConnectionRepository;
 use Gatekeep\Contracts\UserProvisioner;
 use Gatekeep\Enums\Protocol;
+use Gatekeep\Events\SsoLoginAttempting;
+use Gatekeep\Events\SsoLoginFailed;
+use Gatekeep\Events\SsoLoginSucceeded;
 use Gatekeep\Exceptions\SsoException;
 use Gatekeep\Http\LoginAttemptWriter;
 use Gatekeep\Models\SsoConnection;
@@ -20,6 +23,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Event;
 
 final class AssertionConsumerServiceController
 {
@@ -39,16 +43,23 @@ final class AssertionConsumerServiceController
             return $this->attempts->unknownConnection($model?->id, $request);
         }
 
+        $subject = null;
+
         try {
             $ssoUser = $this->driver->handleCallback($model, $request);
+            $subject = $ssoUser->id;
+            Event::dispatch(new SsoLoginAttempting($model->id, $subject));
             $account = $this->provision($model, $ssoUser);
             $guard = config('gatekeep.guard', 'web');
             Auth::guard(is_string($guard) && $guard !== '' ? $guard : 'web')->login($account);
             $request->session()->regenerate();
             $this->attempts->record($model->id, 'succeeded', null, $request);
+            Event::dispatch(new SsoLoginSucceeded($model->id, $subject));
 
             return redirect()->to($this->destination($model->id, $request));
         } catch (SsoException $exception) {
+            Event::dispatch(new SsoLoginFailed($model->id, $subject, $exception->errorCode()));
+
             return $this->attempts->failure($model->id, $exception, $request);
         }
     }
