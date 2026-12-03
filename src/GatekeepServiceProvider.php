@@ -18,6 +18,7 @@ use Gatekeep\Contracts\TenantResolver;
 use Gatekeep\Contracts\UserProvisioner;
 use Gatekeep\Exceptions\ProvisioningDenied;
 use Gatekeep\Http\CsrfExemption;
+use Gatekeep\Oidc\OidcDriver;
 use Gatekeep\Replay\CacheReplayGuard;
 use Gatekeep\Replay\DatabaseReplayGuard;
 use Gatekeep\Repositories\EloquentConnectionRepository;
@@ -61,6 +62,7 @@ final class GatekeepServiceProvider extends PackageServiceProvider
         $this->app->singleton(DriverManager::class, function (Application $app): DriverManager {
             $manager = new DriverManager($app);
             $manager->extend('saml', fn (): SamlDriver => $app->make(SamlDriver::class));
+            $manager->extend('oidc', fn (): OidcDriver => $app->make(OidcDriver::class));
 
             return $manager;
         });
@@ -136,6 +138,10 @@ final class GatekeepServiceProvider extends PackageServiceProvider
 
         RateLimiter::for('gatekeep-acs', function (Request $request) {
             return Limit::perMinute($this->rateLimit('acs_per_minute', 30))->by('acs|'.($request->ip() ?? 'unknown'));
+        });
+
+        RateLimiter::for('gatekeep-oidc', function (Request $request) {
+            return Limit::perMinute($this->rateLimit('acs_per_minute', 30))->by('oidc|'.($request->ip() ?? 'unknown'));
         });
     }
 

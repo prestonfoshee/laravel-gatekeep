@@ -24,6 +24,8 @@ it('merges the published gatekeep config', function () {
         ->and(config('gatekeep.saml.signature_algorithm'))->toBe('http://www.w3.org/2001/04/xmldsig-more#rsa-sha256')
         ->and(config('gatekeep.oidc.scopes'))->toBe(['openid', 'email', 'profile'])
         ->and(config('gatekeep.oidc.use_pkce'))->toBeTrue()
+        ->and(config('gatekeep.oidc.clock_skew_seconds'))->toBe(120)
+        ->and(config('gatekeep.oidc.jwks_cache_seconds'))->toBe(3600)
         ->and(config('gatekeep.provisioning.jit'))->toBeTrue()
         ->and(config('gatekeep.provisioning.update_on_login'))->toBeTrue()
         ->and(config('gatekeep.provisioning.provisioner'))->toBe(DefaultUserProvisioner::class)
