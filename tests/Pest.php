@@ -10,6 +10,7 @@ use Gatekeep\Tests\TestCase;
 uses(TestCase::class)->in(__DIR__);
 
 require_once __DIR__.'/Support/saml.php';
+require_once __DIR__.'/Support/oidc.php';
 
 /**
  * @param  array<string, mixed>  $overrides

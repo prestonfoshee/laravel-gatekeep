@@ -6,7 +6,6 @@ namespace Gatekeep\Http\Controllers;
 
 use Gatekeep\Contracts\ConnectionRepository;
 use Gatekeep\Contracts\TenantResolver;
-use Gatekeep\Enums\Protocol;
 use Gatekeep\Models\SsoConnection;
 use Gatekeep\Support\DomainNormalizer;
 use Gatekeep\Support\SafeRedirect;
@@ -56,7 +55,7 @@ final class DiscoverController
     {
         $connections = $this->connections
             ->forTenant($tenantKey)
-            ->filter(fn (SsoConnection $connection): bool => $connection->enabled && $connection->protocol === Protocol::Saml)
+            ->filter(fn (SsoConnection $connection): bool => $connection->enabled)
             ->values();
 
         if ($connections->isEmpty()) {

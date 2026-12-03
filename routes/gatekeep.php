@@ -6,6 +6,7 @@ use Gatekeep\Http\Controllers\AssertionConsumerServiceController;
 use Gatekeep\Http\Controllers\DiscoverController;
 use Gatekeep\Http\Controllers\LoginController;
 use Gatekeep\Http\Controllers\MetadataController;
+use Gatekeep\Http\Controllers\OidcCallbackController;
 use Gatekeep\Http\CsrfExemption;
 use Illuminate\Support\Facades\Route;
 
@@ -27,6 +28,10 @@ Route::middleware(is_array($middleware) ? $middleware : ['web'])
             ->middleware('throttle:gatekeep-acs')
             ->withoutMiddleware(CsrfExemption::classes())
             ->name('saml.acs');
+
+        Route::get('/oidc/{connection}/callback', OidcCallbackController::class)
+            ->middleware('throttle:gatekeep-oidc')
+            ->name('oidc.callback');
 
         Route::get('/{connection}/login', LoginController::class)
             ->name('login');
