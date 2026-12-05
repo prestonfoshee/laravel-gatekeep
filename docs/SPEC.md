@@ -342,11 +342,11 @@ return [
 
 ### Phase 5: OIDC driver
 
-- [ ] `OidcDriver` implementing `ProtocolDriver`: discovery (`.well-known`), auth code + PKCE, state/nonce in session, token exchange, ID token validation via cached JWKS, userinfo merge
+- [x] `OidcDriver` implementing `ProtocolDriver`: discovery (`.well-known`), auth code + PKCE, state/nonce in session, token exchange, ID token validation via cached JWKS, userinfo merge
 
-- [ ] Connection config schema per protocol (FormRequest-style validator `ConnectionConfigValidator`)
+- [x] Connection config schema per protocol (FormRequest-style validator `ConnectionConfigValidator`)
 
-- [ ] Mapper presets reused (claims `email`, `given_name`, `family_name`, `groups`)
+- [x] Mapper presets reused (claims `email`, `given_name`, `family_name`, `groups`)
   **Acceptance:** The same discovery → login → provisioning flow works for an OIDC connection without changes outside the driver. This proves the abstraction.
   **Tests:** `Http::fake` discovery/JWKS/token; reject bad state, nonce mismatch, wrong iss/aud, expired, `alg=none`, unknown kid (triggers one JWKS refresh then fails).
   

@@ -30,6 +30,8 @@ return [
     'oidc' => [
         'scopes' => ['openid', 'email', 'profile'],
         'use_pkce' => true,
+        'clock_skew_seconds' => 120,
+        'jwks_cache_seconds' => 3600,
     ],
     'provisioning' => [
         'jit' => true,

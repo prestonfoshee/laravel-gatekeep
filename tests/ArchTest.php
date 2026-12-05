@@ -85,6 +85,18 @@ arch('the saml driver implements the protocol contract')
     ->expect('Gatekeep\Saml\SamlDriver')
     ->toImplement(ProtocolDriver::class);
 
+arch('oidc classes are final')
+    ->expect('Gatekeep\Oidc')
+    ->toBeFinal();
+
+arch('the oidc driver implements the protocol contract')
+    ->expect('Gatekeep\Oidc\OidcDriver')
+    ->toImplement(ProtocolDriver::class);
+
+arch('connection config validators are final')
+    ->expect('Gatekeep\Validation')
+    ->toBeFinal();
+
 arch('replay guards are final')
     ->expect('Gatekeep\Replay')
     ->toBeFinal()
