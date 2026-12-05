@@ -18,6 +18,7 @@ use Gatekeep\Contracts\TenantResolver;
 use Gatekeep\Contracts\UserProvisioner;
 use Gatekeep\Exceptions\ProvisioningDenied;
 use Gatekeep\Http\CsrfExemption;
+use Gatekeep\Http\Middleware\RedirectIfSsoRequired;
 use Gatekeep\Oidc\OidcDriver;
 use Gatekeep\Replay\CacheReplayGuard;
 use Gatekeep\Replay\DatabaseReplayGuard;
@@ -29,6 +30,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
 use Spatie\LaravelPackageTools\Package;
@@ -41,7 +43,7 @@ final class GatekeepServiceProvider extends PackageServiceProvider
         $package
             ->name('laravel-gatekeep')
             ->hasConfigFile()
-            ->hasRoute('gatekeep')
+            ->hasViews()
             ->hasCommand(PruneReplayCacheCommand::class)
             ->hasCommand(RefreshMetadataCommand::class)
             ->hasCommand(GenerateSpCertificateCommand::class)
@@ -124,10 +126,26 @@ final class GatekeepServiceProvider extends PackageServiceProvider
 
     public function packageBooted(): void
     {
+        $this->registerMiddleware();
         $this->registerRateLimiters();
+        $this->registerRoutes();
         $this->exemptAssertionConsumerFromCsrf();
         $this->schedulePrune();
         $this->scheduleMetadataRefresh();
+    }
+
+    private function registerMiddleware(): void
+    {
+        $this->app->make(Router::class)->aliasMiddleware('gatekeep.sso-required', RedirectIfSsoRequired::class);
+    }
+
+    private function registerRoutes(): void
+    {
+        if (config('gatekeep.register_routes', true) !== true) {
+            return;
+        }
+
+        $this->app->make(Gatekeep::class)->routes();
     }
 
     private function registerRateLimiters(): void

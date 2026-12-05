@@ -356,9 +356,9 @@ return [
 
 ### Phase 6: stancl/tenancy adapter + login form integration
 
-- [ ] `Gatekeep\Integrations\Stancl\StanclTenantResolver` (suggest dep only; guarded by `class_exists`); docs for central vs tenant routes
+- [x] `Gatekeep\Integrations\Stancl\StanclTenantResolver` (suggest dep only; guarded by `class_exists`); docs for central vs tenant routes
 
-- [ ] Blade component `<x-gatekeep::sso-button />` and JS-free discovery form; `Gatekeep::routes()` helper; middleware `RedirectIfSsoRequired` (force SSO for enforced domains when password login is attempted)
+- [x] Blade component `<x-gatekeep::sso-button />` and JS-free discovery form; `Gatekeep::routes()` helper; middleware `RedirectIfSsoRequired` (force SSO for enforced domains when password login is attempted)
   **Acceptance:** In a testbench app with stancl installed (dev dep), resolution uses the current tenant. Password login for an enforced domain redirects to SSO.
   
   ```text

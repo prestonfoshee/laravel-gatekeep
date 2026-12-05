@@ -16,12 +16,21 @@ abstract class TestCase extends Orchestra
     use RefreshDatabase;
 
     /**
+     * Set false before refreshApplication() to boot without automatic SSO routes.
+     */
+    public static bool $registerRoutes = true;
+
+    /**
      * @param  Application  $app
      */
     protected function defineEnvironment($app): void
     {
         $app['config']->set('database.connections.sqlite.foreign_key_constraints', true);
         $app['config']->set('database.connections.testing.foreign_key_constraints', true);
+
+        if (! self::$registerRoutes) {
+            $app['config']->set('gatekeep.register_routes', false);
+        }
     }
 
     protected function defineDatabaseMigrations(): void

@@ -4,6 +4,9 @@
 
 ### Added
 
+- Optional `StanclTenantResolver` for stancl/tenancy. The package is suggested, not required. The resolver returns the current tenant only when tenancy is initialized, so central domains still use email and subdomain resolution. See `docs/tenancy.md`.
+- Blade components `<x-gatekeep::sso-button />` and `<x-gatekeep::discovery-form />`, and `Gatekeep::routes()` for registering SSO routes inside a tenant middleware group.
+- `RedirectIfSsoRequired` (`gatekeep.sso-required`) redirects password login for an enforced domain to SSO.
 - JIT provisioning through `DefaultUserProvisioner`, with safe email linking, Okta, Entra, Google, and generic attribute presets, group mapping, and login events.
 - IdP-initiated SAML login, disabled by default, with a per-connection override. Unsolicited responses are accepted only when they omit `InResponseTo`.
 - Identity-provider metadata import from an XML upload or an HTTPS URL, with SSRF, XXE, and size limits, plus `gatekeep:refresh-metadata` and the `IdpMetadataRefreshed` and `IdpCertificateChanged` events.
