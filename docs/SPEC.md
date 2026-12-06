@@ -367,11 +367,11 @@ return [
 
 ### Phase 7: Admin UI (separate optional package `laravel-gatekeep-admin`)
 
-- [ ] Inertia + React + TypeScript pages: connections list, create/edit (SAML/OIDC tabs), metadata upload/URL import, show SP metadata/ACS URL to copy, attribute-map editor, test-connection button, login attempts log
+- [x] Inertia + React + TypeScript pages: connections list, create/edit (SAML/OIDC tabs), metadata upload/URL import, show SP metadata/ACS URL to copy, attribute-map editor, test-connection button, login attempts log
 
-- [ ] Authorization via `Gate::define('manageSso', ...)`; tenant-scoped
+- [x] Authorization via `Gate::define('manageSso', ...)`; tenant-scoped
 
-- [ ] Vite build shipped as prebuilt assets; Pest feature tests for controllers; Vitest + Testing Library for 2–3 key components
+- [x] Vite build shipped as prebuilt assets; Pest feature tests for controllers; Vitest + Testing Library for 2–3 key components
   **Acceptance:** A tenant admin can configure Okta end-to-end through the UI without editing the DB.
   
   ```text

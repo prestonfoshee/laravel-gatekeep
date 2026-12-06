@@ -1,0 +1,45 @@
+{
+    "name": "prestonfoshee/laravel-gatekeep-admin",
+    "description": "Inertia and React admin UI for Gatekeep SSO connections.",
+    "keywords": [
+        "laravel",
+        "saml",
+        "oidc",
+        "sso",
+        "gatekeep",
+        "inertia"
+    ],
+    "license": "MIT",
+    "type": "library",
+    "authors": [
+        {
+            "name": "prestonfoshee",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": "^8.2",
+        "illuminate/support": "^12.4.1 || ^13.0",
+        "inertiajs/inertia-laravel": "^3.1.1"
+    },
+    "suggest": {
+        "prestonfoshee/laravel-gatekeep": "Required alongside this package. The admin UI configures its connections. It is not a composer requirement here because this repository is that package."
+    },
+    "autoload": {
+        "psr-4": {
+            "Gatekeep\\Admin\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Gatekeep\\Admin\\GatekeepAdminServiceProvider"
+            ]
+        }
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "sort-packages": true
+    }
+}

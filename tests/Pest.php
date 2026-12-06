@@ -2,12 +2,26 @@
 
 declare(strict_types=1);
 
+use Gatekeep\Admin\GatekeepAdmin;
 use Gatekeep\Enums\Protocol;
 use Gatekeep\Models\SsoConnection;
+use Gatekeep\Tests\AdminTestCase;
 use Gatekeep\Tests\Support\SamlResponseFactory;
 use Gatekeep\Tests\TestCase;
 
 uses(TestCase::class)->in(__DIR__);
+uses(AdminTestCase::class)
+    ->in(dirname(__DIR__).'/packages/admin/tests')
+    ->beforeEach(function (): void {
+        asTenant('acme.test');
+    })
+    ->afterEach(function (): void {
+        AdminTestCase::$registerAdminRoutes = true;
+        GatekeepAdmin::authorizeUsing(null);
+        GatekeepAdmin::resolveTenantUsing(null);
+    });
+
+require_once dirname(__DIR__).'/packages/admin/tests/helpers.php';
 
 require_once __DIR__.'/Support/saml.php';
 require_once __DIR__.'/Support/oidc.php';

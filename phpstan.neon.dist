@@ -6,6 +6,7 @@ parameters:
 
     paths:
         - src
+        - packages/admin/src
         # The host user model lives in the test suite. Scanning it lets PHPStan analyse HasSsoIdentities.
         - tests/Fixtures/User.php
 

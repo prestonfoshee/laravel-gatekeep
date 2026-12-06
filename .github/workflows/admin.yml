@@ -1,0 +1,34 @@
+name: admin
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  vitest:
+    name: Vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: packages/admin/package-lock.json
+
+      - name: Install dependencies
+        working-directory: packages/admin
+        run: npm ci
+
+      - name: Test
+        working-directory: packages/admin
+        run: npm test

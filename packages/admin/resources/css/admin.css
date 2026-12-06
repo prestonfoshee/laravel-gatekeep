@@ -1,0 +1,92 @@
+:root {
+    color: #1c2430;
+    background: #f3f5f8;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    line-height: 1.45;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; }
+
+button, input, select, textarea {
+    font: inherit;
+    color: inherit;
+}
+
+a { color: #1f4b99; }
+
+.gk-shell { max-width: 960px; margin: 0 auto; padding: 24px 20px 48px; }
+
+.gk-top {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    align-items: center;
+    margin-bottom: 20px;
+}
+
+.gk-nav { display: flex; gap: 16px; }
+
+.gk-nav a[aria-current="page"] { font-weight: 700; }
+
+.gk-card {
+    background: #fff;
+    border: 1px solid #d9dee7;
+    border-radius: 12px;
+    padding: 20px;
+}
+
+.gk-card + .gk-card { margin-top: 16px; }
+
+.gk-row { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+
+h1 { font-size: 1.6rem; margin: 0 0 16px; }
+
+h2 { font-size: 1.1rem; margin: 0 0 12px; }
+
+.gk-table { width: 100%; border-collapse: collapse; }
+
+.gk-table th, .gk-table td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid #e6eaf0;
+}
+
+.gk-field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+
+.gk-field input, .gk-field select, .gk-field textarea {
+    width: 100%;
+    border: 1px solid #c5ceda;
+    border-radius: 8px;
+    padding: 8px 10px;
+    background: #fff;
+}
+
+.gk-tabs { display: flex; gap: 8px; margin-bottom: 16px; }
+
+.gk-tabs button, .gk-button {
+    border: 1px solid #c5ceda;
+    background: #fff;
+    border-radius: 8px;
+    padding: 8px 12px;
+    cursor: pointer;
+}
+
+.gk-tabs button[aria-pressed="true"], .gk-button.primary {
+    background: #1f4b99;
+    color: #fff;
+    border-color: #1f4b99;
+}
+
+.gk-check { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; }
+
+.gk-error { color: #9b1c1c; margin: 0; }
+
+.gk-banner { padding: 10px 12px; border-radius: 8px; margin-bottom: 16px; }
+
+.gk-banner.ok { background: #e7f6ee; color: #0f6b3a; }
+
+.gk-banner.bad { background: #fdecec; color: #9b1c1c; }
+
+.gk-help { color: #526074; margin-top: 0; }
