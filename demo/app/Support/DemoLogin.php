@@ -42,6 +42,7 @@ final class DemoLogin
             'url' => route('gatekeep.login', [
                 'connection' => $connection,
                 'return_to' => '/dashboard',
+                'force_authn' => 1,
             ]),
         ];
     }

@@ -25,7 +25,7 @@ From the repository root:
 docker compose up --build
 ```
 
-The first build installs PHP dependencies and the Vite assets. Keycloak then imports `keycloak/realm.json`. When the app is healthy, open `https://acme.test:8443/login` or `https://globex.test:8443/login` and choose **Continue with SSO**. Accept the local certificate warning, or trust `certs/dev.crt`. The certificate covers `acme.test`, `globex.test`, and `keycloak.test`.
+The first build installs PHP dependencies and the Vite assets. Keycloak then imports `keycloak/realm.json`. When the app is healthy, open `https://acme.test:8443/login` or `https://globex.test:8443/login` and choose **Continue with SSO**. Both tenants share one Keycloak, so that button asks Keycloak to sign in again instead of reusing the other tenant's session. Accept the local certificate warning, or trust `certs/dev.crt`. The certificate covers `acme.test`, `globex.test`, and `keycloak.test`.
 
 `docker compose down -v` drops the Postgres volume. The next start seeds the connections again.
 
