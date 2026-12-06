@@ -95,6 +95,16 @@ it('lets a connection attribute map replace the preset keys', function () {
         ->and($mapped->groups)->toBe(['red', 'blue']);
 });
 
+it('ignores attribute values that are not strings', function () {
+    $mapped = $this->mapper->map(connectionWithPreset(), [
+        'email' => 15,
+        'groups' => ['employees', 15, '   '],
+    ]);
+
+    expect($mapped->email)->toBeNull()
+        ->and($mapped->groups)->toBe(['employees']);
+});
+
 it('treats an unknown preset as generic', function () {
     $mapped = $this->mapper->map(connectionWithPreset('workspace'), [
         'mail' => ['mail@acme.com'],

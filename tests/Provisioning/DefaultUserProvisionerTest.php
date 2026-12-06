@@ -151,6 +151,49 @@ it('passes mapped groups to the hook and ignores them when no hook is set', func
     expect($seen)->toBe([['employees', 'admins'], 'alice@acme.com', true]);
 });
 
+it('leaves an existing user unchanged when updates are disabled', function () {
+    config()->set('gatekeep.provisioning.update_on_login', false);
+    $connection = ssoConnection();
+    $provisioner = provisioner();
+
+    $first = $provisioner->provision($connection, ssoUser());
+    $second = $provisioner->provision($connection, ssoUser(firstName: 'Alicia', lastName: 'Adamson'));
+
+    expect($second->is($first))->toBeTrue()
+        ->and($second->fresh()?->first_name)->toBe('Alice')
+        ->and($second->fresh()?->last_name)->toBe('Adams');
+});
+
+it('skips the update event when the assertion has no names', function () {
+    Event::fake([SsoUserUpdated::class]);
+    $connection = ssoConnection();
+    $provisioner = provisioner();
+
+    $provisioner->provision($connection, ssoUser());
+    $provisioner->provision($connection, ssoUser(firstName: null, lastName: null));
+
+    Event::assertNotDispatched(SsoUserUpdated::class);
+});
+
+it('denies provisioning when allowed domains are not a list of domains', function (mixed $allowed) {
+    $connection = ssoConnection([
+        'provisioning' => ['allowed_domains' => $allowed],
+    ]);
+
+    expect(fn () => provisioner()->provision($connection, ssoUser()))
+        ->toThrow(ProvisioningDenied::class);
+})->with([
+    'not a list' => 'acme.com',
+    'not strings' => [[15]],
+]);
+
+it('denies provisioning when the user model is not an authenticatable model', function () {
+    config()->set('gatekeep.user_model', stdClass::class);
+
+    expect(fn () => provisioner()->provision(ssoConnection(), ssoUser()))
+        ->toThrow(ProvisioningDenied::class);
+});
+
 it('resolves a custom provisioner class from config', function () {
     config()->set('gatekeep.provisioning.provisioner', StaticProvisioner::class);
 

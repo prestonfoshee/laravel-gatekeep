@@ -1,6 +1,9 @@
 /vendor
 /node_modules
 /packages/admin/node_modules
+/docs/node_modules
+/docs/.vitepress/dist
+/docs/.vitepress/cache
 /packages/admin/coverage
 /packages/admin/.vite
 composer.lock

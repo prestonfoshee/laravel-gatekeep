@@ -50,6 +50,14 @@ it('normalizes domains and syncs the unique lookup table', function () {
     ]);
 });
 
+it('loads the connection that owns a domain row', function () {
+    $connection = ssoConnection();
+    $domain = $connection->connectionDomains()->first();
+
+    expect($domain)->not->toBeNull()
+        ->and($domain?->connection->is($connection))->toBeTrue();
+});
+
 it('replaces domain lookup rows without clearing verification', function () {
     $connection = ssoConnection();
     SsoConnectionDomain::query()->where('domain', 'acme.com')->update([

@@ -55,6 +55,43 @@ it('ignores an empty tenant key so later resolvers can run', function () {
         ->and(app(TenantResolver::class)->resolve(Request::create('/sso/discover', 'POST'), 'alice@acme.com'))->toBe('acme');
 });
 
+it('returns null when tenancy is initialized without a tenant', function () {
+    $tenancy = app(Tenancy::class);
+    $tenancy->initialized = true;
+    $tenancy->tenant = null;
+
+    expect(app(StanclTenantResolver::class)->resolve(Request::create('/')))->toBeNull();
+});
+
+it('returns null when the tenant key is not a string or integer', function () {
+    app(Tenancy::class)->initialize(new class implements Tenant
+    {
+        public function getTenantKeyName(): string
+        {
+            return 'id';
+        }
+
+        public function getTenantKey(): mixed
+        {
+            return ['not-a-key'];
+        }
+
+        public function getInternal(string $key): mixed
+        {
+            return null;
+        }
+
+        public function setInternal(string $key, mixed $value): void {}
+
+        public function run(callable $callback): mixed
+        {
+            return $callback($this);
+        }
+    });
+
+    expect(app(StanclTenantResolver::class)->resolve(Request::create('/')))->toBeNull();
+});
+
 it('ends tenancy and falls back to the email domain', function () {
     ssoConnection();
     initializeTenancy('globex');

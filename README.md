@@ -1,5 +1,10 @@
 # Gatekeep
 
+[![Tests](https://github.com/prestonfoshee/laravel-gatekeep/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/prestonfoshee/laravel-gatekeep/actions/workflows/tests.yml)
+[![Coverage](https://github.com/prestonfoshee/laravel-gatekeep/actions/workflows/coverage.yml/badge.svg?branch=main)](https://github.com/prestonfoshee/laravel-gatekeep/actions/workflows/coverage.yml)
+[![PHPStan](https://img.shields.io/badge/PHPStan-level%20max-brightgreen)](https://github.com/prestonfoshee/laravel-gatekeep/actions/workflows/static.yml)
+[![Version](https://img.shields.io/packagist/v/prestonfoshee/laravel-gatekeep.svg)](https://packagist.org/packages/prestonfoshee/laravel-gatekeep)
+
 Self-hosted, open-source multi-tenant enterprise SSO (SAML 2.0 + OIDC) for Laravel. IdP-initiated SAML is supported and off by default, identity-provider metadata can be imported from an upload or an HTTPS URL, and service-provider certificates rotate without downtime. The first login can create a user, later logins update names, and attribute presets cover Okta, Entra, Google, and a generic map. OIDC uses the same discovery and provisioning flow. An optional stancl/tenancy resolver, a Blade SSO button, and a JavaScript-free discovery form are included. The admin UI is a separate package.
 
 ## Requirements
@@ -15,7 +20,7 @@ Laravel 13 requires PHP 8.3. Pest 3 covers PHP 8.2 with Laravel 12. Laravel 13 i
 composer require prestonfoshee/laravel-gatekeep
 ```
 
-The service provider is auto-discovered. Publish the config and migrations, then migrate:
+`v1.0.0` is the first stable tag. Packagist serves it after that tag is published. The service provider is auto-discovered. Publish the config and migrations, then migrate:
 
 ```bash
 php artisan vendor:publish --tag=gatekeep-config
@@ -80,13 +85,21 @@ composer require prestonfoshee/laravel-gatekeep:@dev prestonfoshee/laravel-gatek
 
 The core package does not require Inertia, React, or Vite. The demo requires this package and `packages/admin` as path repositories.
 
+## Documentation
+
+Guides for install, a quick start, Okta, Entra, Keycloak, custom resolvers and drivers, the security model, and upgrades live in [`docs/guide`](docs/guide/install.md). The [security checklist](docs/security-checklist.md) maps each Section 8 control to the test that covers it. The VitePress site deploys to GitHub Pages from `main` at `https://prestonfoshee.github.io/laravel-gatekeep/`.
+
 ## Testing
 
 ```bash
 composer test
 composer analyse
-composer format
+composer format -- --test
+composer test:coverage
+composer test:mutate
 ```
+
+`composer test:coverage` fails under 90 percent line coverage. `composer test:mutate` mutates `ConnectionConfigValidator` and `IdTokenValidator` and fails under 65 percent. Both need PCOV or Xdebug. The test matrix does not collect coverage. The coverage and mutation workflows do.
 
 ## License
 

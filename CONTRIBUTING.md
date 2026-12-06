@@ -15,3 +15,10 @@ composer test
 composer analyse
 composer format -- --test
 ```
+
+Coverage and mutation testing need PCOV or Xdebug. `composer test:coverage` fails under 90 percent. `composer test:mutate` fails under 65 percent. CI runs them in their own workflows:
+
+```bash
+composer test:coverage
+composer test:mutate
+```

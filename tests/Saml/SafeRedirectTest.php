@@ -28,4 +28,8 @@ it('discards open redirects', function (string $target) {
     'javascript:alert(1)',
     'https://user:pass@localhost/dashboard',
     'https://localhost.evil.example/dashboard',
+    'blank' => '   ',
+    'control character' => "/dashboard\x01",
+    'malformed absolute' => 'http://',
+    'non-http scheme' => 'ftp://trusted.test/file',
 ]);

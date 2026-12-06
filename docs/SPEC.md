@@ -393,13 +393,13 @@ return [
 
 ### Phase 9: Docs, hardening, release
 
-- [ ] Docs site (VitePress in `docs/`, deployed to GitHub Pages): install, quick start, Okta guide, Entra guide, Keycloak, custom resolvers/drivers, security model, upgrade guide
+- [x] Docs site (VitePress in `docs/`, deployed to GitHub Pages): install, quick start, Okta guide, Entra guide, Keycloak, custom resolvers/drivers, security model, upgrade guide
 
-- [ ] Coverage ≥ 90% (Pest `--coverage --min=90`), mutation testing (`pest --mutate`) on validators
+- [x] Coverage ≥ 90% (Pest `--coverage --min=90`), mutation testing (`pest --mutate`) on validators
 
-- [ ] Security self-review against the Section 8 checklist; `SECURITY.md` disclosure policy
+- [x] Security self-review against the Section 8 checklist; `SECURITY.md` disclosure policy
 
-- [ ] Tag `v1.0.0`, Packagist auto-update webhook, release notes via release-please or changelog action; badges
+- [x] Tag `v1.0.0`, Packagist auto-update webhook, release notes via release-please or changelog action; badges
   **Acceptance:** `composer require prestonfoshee/laravel-gatekeep` works from Packagist. The docs are live, and the README has badges for CI, coverage, PHPStan, and version.
   
   ```text

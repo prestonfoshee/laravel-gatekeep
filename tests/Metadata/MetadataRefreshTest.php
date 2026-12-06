@@ -135,6 +135,21 @@ it('schedules metadata refresh daily', function () {
         ->and($event->expression)->toBe('0 0 * * *');
 });
 
+it('skips a metadata url that is only whitespace', function () {
+    samlConnection([
+        'metadata_url' => '   ',
+        'domains' => ['blank.example'],
+    ]);
+
+    $this->artisan('gatekeep:refresh-metadata')->assertSuccessful();
+});
+
+it('schedules a weekly metadata refresh when configured', function () {
+    config()->set('gatekeep.metadata_refresh.schedule', 'weekly');
+
+    expect(scheduledRefresh()?->expression)->toBe('0 0 * * 0');
+});
+
 it('schedules an hourly metadata refresh when configured', function () {
     config()->set('gatekeep.metadata_refresh.schedule', 'hourly');
 

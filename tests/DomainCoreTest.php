@@ -24,6 +24,19 @@ it('normalizes domains', function (string $domain, string $expected) {
     'punycode' => ['xn--mnchen-3ya.de', 'xn--mnchen-3ya.de'],
 ]);
 
+it('rejects a domain the idna rules cannot encode', function () {
+    expect(fn () => DomainNormalizer::normalize(str_repeat('ü', 80)))
+        ->toThrow(InvalidArgumentException::class);
+});
+
+it('drops emails and hosts that cannot be normalized', function () {
+    expect(DomainNormalizer::fromEmail('a@b c.com'))->toBeNull()
+        ->and(DomainNormalizer::subdomain('', 'app.test'))->toBeNull()
+        ->and(DomainNormalizer::subdomain('acme.app.test', '   '))->toBeNull()
+        ->and(DomainNormalizer::subdomain('bad host', 'app.test'))->toBeNull()
+        ->and(DomainNormalizer::subdomain('[::1]', 'app.test'))->toBeNull();
+});
+
 it('reads a domain from an email and parses a subdomain', function () {
     expect(DomainNormalizer::fromEmail('Alice@ACME.COM'))->toBe('acme.com')
         ->and(DomainNormalizer::fromEmail('alice@münchen.de'))->toBe('xn--mnchen-3ya.de')

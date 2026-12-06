@@ -88,6 +88,17 @@ it('lets password login continue for an unknown or disabled domain', function (a
     'other domain' => [['domains' => ['other.test'], 'provisioning' => ['enforce_sso' => true]]],
 ]);
 
+it('lets password login continue when the email has no domain', function () {
+    ssoConnection([
+        'provisioning' => ['enforce_sso' => true],
+    ]);
+
+    $this->post('/login', [
+        'email' => 'not-an-email',
+        'password' => 'secret-password',
+    ])->assertOk()->assertSee('password-ok');
+});
+
 it('does not redirect a password form that has no email yet', function () {
     ssoConnection([
         'provisioning' => ['enforce_sso' => true],

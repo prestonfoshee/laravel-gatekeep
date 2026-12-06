@@ -42,14 +42,20 @@
             "type": "path",
             "url": "../",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "versions": {
+                    "prestonfoshee/laravel-gatekeep": "dev-main"
+                }
             }
         },
         {
             "type": "path",
             "url": "../packages/admin",
             "options": {
-                "symlink": true
+                "symlink": true,
+                "versions": {
+                    "prestonfoshee/laravel-gatekeep-admin": "dev-main"
+                }
             }
         }
     ],
