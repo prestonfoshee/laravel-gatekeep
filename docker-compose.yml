@@ -1,0 +1,92 @@
+name: gatekeep
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: gatekeep
+      POSTGRES_USER: gatekeep
+      POSTGRES_PASSWORD: gatekeep
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gatekeep -d gatekeep"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - postgres:/var/lib/postgresql/data
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm", "--http-port=8080"]
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      KC_HTTP_ENABLED: "true"
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: https://keycloak.test:8443
+      KC_HOSTNAME_STRICT: "false"
+      KC_PROXY_HEADERS: xforwarded
+      JAVA_OPTS_APPEND: "-Xms256m -Xmx768m"
+    volumes:
+      - ./demo/keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'echo > /dev/tcp/127.0.0.1/8080'"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      dockerfile: demo/Dockerfile
+    environment:
+      APP_NAME: Gatekeep
+      APP_ENV: local
+      APP_DEBUG: "true"
+      APP_KEY: base64:1RphvY1np+DerJ2k1Yv3lf4Bx7yIgigJs2XtB8NnhxA=
+      APP_URL: https://acme.test:8443
+      LOG_CHANNEL: stderr
+      DB_CONNECTION: pgsql
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_DATABASE: gatekeep
+      DB_USERNAME: gatekeep
+      DB_PASSWORD: gatekeep
+      SESSION_DRIVER: database
+      SESSION_SECURE_COOKIE: "true"
+      SESSION_SAME_SITE: none
+      CACHE_STORE: database
+      QUEUE_CONNECTION: sync
+      GATEKEEP_BASE_DOMAIN: test
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/up"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+      start_period: 120s
+
+  proxy:
+    image: nginx:1.27-alpine
+    ports:
+      - "8443:8443"
+    volumes:
+      - ./demo/docker/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./demo/certs:/certs:ro
+    depends_on:
+      app:
+        condition: service_healthy
+      keycloak:
+        condition: service_healthy
+    networks:
+      default:
+        aliases:
+          - acme.test
+          - globex.test
+          - keycloak.test
+
+volumes:
+  postgres: {}

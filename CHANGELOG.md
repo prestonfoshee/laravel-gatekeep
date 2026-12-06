@@ -4,6 +4,7 @@
 
 ### Added
 
+- A `demo/` Breeze React app with seeded Acme (Keycloak SAML) and Globex (Keycloak OIDC) tenants, `docker-compose.yml` (app, Postgres, Keycloak), and a Playwright workflow that logs in through both. Okta developer and Entra free-tenant notes are in `demo/docs/`.
 - Optional `packages/admin` Inertia and React UI for connections, metadata import, the attribute map, a connection test, and the login-attempt log. It is authorized with the `manageSso` gate and scoped to the current tenant. Prebuilt Vite assets ship with the package. Inertia is not a dependency of the core package.
 - Optional `StanclTenantResolver` for stancl/tenancy. The package is suggested, not required. The resolver returns the current tenant only when tenancy is initialized, so central domains still use email and subdomain resolution. See `docs/tenancy.md`.
 - Blade components `<x-gatekeep::sso-button />` and `<x-gatekeep::discovery-form />`, and `Gatekeep::routes()` for registering SSO routes inside a tenant middleware group.
