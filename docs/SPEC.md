@@ -380,11 +380,11 @@ return [
 
 ### Phase 8: Demo app + local IdP
 
-- [ ] `demo/` Laravel app (Breeze React) with two seeded tenants: `acme.test` → Keycloak SAML, `globex.test` → Keycloak OIDC; docs for Okta dev + Entra free tenant
+- [x] `demo/` Laravel app (Breeze React) with two seeded tenants: `acme.test` → Keycloak SAML, `globex.test` → Keycloak OIDC; docs for Okta dev + Entra free tenant
 
-- [ ] `docker-compose.yml`: app, Postgres, Keycloak with realm export (`demo/keycloak/realm.json`) auto-imported
+- [x] `docker-compose.yml`: app, Postgres, Keycloak with realm export (`demo/keycloak/realm.json`) auto-imported
 
-- [ ] Playwright (or Laravel Dusk) E2E: log in via Keycloak SAML and OIDC in CI using a services container
+- [x] Playwright (or Laravel Dusk) E2E: log in via Keycloak SAML and OIDC in CI using a services container
   **Acceptance:** `docker compose up` followed by login through Keycloak works in under 5 minutes from clone. The E2E job is green in CI.
   
   ```text

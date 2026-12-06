@@ -1,5 +1,6 @@
 {
     "name": "prestonfoshee/laravel-gatekeep",
+    "version": "dev-main",
     "description": "Self-hosted, open-source multi-tenant enterprise SSO (SAML 2.0 + OIDC) for Laravel.",
     "keywords": [
         "laravel",

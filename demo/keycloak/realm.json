@@ -1,0 +1,189 @@
+{
+    "id": "gatekeep",
+    "realm": "gatekeep",
+    "displayName": "Gatekeep",
+    "enabled": true,
+    "sslRequired": "none",
+    "registrationAllowed": false,
+    "loginWithEmailAllowed": true,
+    "duplicateEmailsAllowed": false,
+    "resetPasswordAllowed": false,
+    "editUsernameAllowed": false,
+    "bruteForceProtected": false,
+    "passwordPolicy": "",
+    "attributes": {
+        "frontendUrl": "https://keycloak.test:8443"
+    },
+    "users": [
+        {
+            "username": "ada",
+            "email": "ada@acme.test",
+            "emailVerified": true,
+            "enabled": true,
+            "firstName": "Ada",
+            "lastName": "Lovelace",
+            "requiredActions": [],
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "password",
+                    "temporary": false
+                }
+            ]
+        },
+        {
+            "username": "grace",
+            "email": "grace@globex.test",
+            "emailVerified": true,
+            "enabled": true,
+            "firstName": "Grace",
+            "lastName": "Hopper",
+            "requiredActions": [],
+            "credentials": [
+                {
+                    "type": "password",
+                    "value": "password",
+                    "temporary": false
+                }
+            ]
+        }
+    ],
+    "clients": [
+        {
+            "clientId": "https://acme.test:8443/sso/saml/01JGKACME00000000000000001/metadata",
+            "name": "Acme SAML",
+            "description": "Gatekeep service provider for acme.test",
+            "enabled": true,
+            "protocol": "saml",
+            "frontchannelLogout": false,
+            "consentRequired": false,
+            "rootUrl": "https://acme.test:8443",
+            "baseUrl": "https://acme.test:8443",
+            "redirectUris": [
+                "https://acme.test:8443/sso/saml/01JGKACME00000000000000001/acs"
+            ],
+            "attributes": {
+                "saml.assertion.signature": "true",
+                "saml.server.signature": "true",
+                "saml.client.signature": "false",
+                "saml.signature.algorithm": "RSA_SHA256",
+                "saml_signature_canonicalization_method": "http://www.w3.org/2001/10/xml-exc-c14n#",
+                "saml.force.post.binding": "true",
+                "saml.authnstatement": "true",
+                "saml_force_name_id_format": "true",
+                "saml_name_id_format": "email",
+                "saml_assertion_consumer_url_post": "https://acme.test:8443/sso/saml/01JGKACME00000000000000001/acs",
+                "saml.server.signature.keyinfo.ext": "false"
+            },
+            "protocolMappers": [
+                {
+                    "name": "email",
+                    "protocol": "saml",
+                    "protocolMapper": "saml-user-property-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "user.attribute": "email",
+                        "friendly.name": "email",
+                        "attribute.name": "email",
+                        "attribute.nameformat": "Basic"
+                    }
+                },
+                {
+                    "name": "firstName",
+                    "protocol": "saml",
+                    "protocolMapper": "saml-user-property-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "user.attribute": "firstName",
+                        "friendly.name": "firstName",
+                        "attribute.name": "firstName",
+                        "attribute.nameformat": "Basic"
+                    }
+                },
+                {
+                    "name": "lastName",
+                    "protocol": "saml",
+                    "protocolMapper": "saml-user-property-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "user.attribute": "lastName",
+                        "friendly.name": "lastName",
+                        "attribute.name": "lastName",
+                        "attribute.nameformat": "Basic"
+                    }
+                }
+            ]
+        },
+        {
+            "clientId": "globex",
+            "name": "Globex OIDC",
+            "description": "Gatekeep OIDC client for globex.test",
+            "enabled": true,
+            "protocol": "openid-connect",
+            "publicClient": false,
+            "secret": "globex-demo-secret",
+            "consentRequired": false,
+            "standardFlowEnabled": true,
+            "implicitFlowEnabled": false,
+            "directAccessGrantsEnabled": false,
+            "serviceAccountsEnabled": false,
+            "frontchannelLogout": false,
+            "rootUrl": "https://globex.test:8443",
+            "baseUrl": "https://globex.test:8443",
+            "redirectUris": [
+                "https://globex.test:8443/sso/oidc/01JGKGBX000000000000000001/callback"
+            ],
+            "webOrigins": [
+                "https://globex.test:8443"
+            ],
+            "fullScopeAllowed": true,
+            "attributes": {
+                "pkce.code.challenge.method": "S256"
+            },
+            "protocolMappers": [
+                {
+                    "name": "email",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-property-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "user.attribute": "email",
+                        "claim.name": "email",
+                        "jsonType.label": "String",
+                        "id.token.claim": "true",
+                        "access.token.claim": "true",
+                        "userinfo.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "given name",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-property-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "user.attribute": "firstName",
+                        "claim.name": "given_name",
+                        "jsonType.label": "String",
+                        "id.token.claim": "true",
+                        "access.token.claim": "true",
+                        "userinfo.token.claim": "true"
+                    }
+                },
+                {
+                    "name": "family name",
+                    "protocol": "openid-connect",
+                    "protocolMapper": "oidc-usermodel-property-mapper",
+                    "consentRequired": false,
+                    "config": {
+                        "user.attribute": "lastName",
+                        "claim.name": "family_name",
+                        "jsonType.label": "String",
+                        "id.token.claim": "true",
+                        "access.token.claim": "true",
+                        "userinfo.token.claim": "true"
+                    }
+                }
+            ]
+        }
+    ]
+}
