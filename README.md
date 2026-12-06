@@ -1,6 +1,6 @@
 # Gatekeep
 
-Self-hosted, open-source multi-tenant enterprise SSO (SAML 2.0 + OIDC) for Laravel. IdP-initiated SAML is supported and off by default, identity-provider metadata can be imported from an upload or an HTTPS URL, and service-provider certificates rotate without downtime. The first login can create a user, later logins update names, and attribute presets cover Okta, Entra, Google, and a generic map. OIDC and the admin UI come in later phases.
+Self-hosted, open-source multi-tenant enterprise SSO (SAML 2.0 + OIDC) for Laravel. IdP-initiated SAML is supported and off by default, identity-provider metadata can be imported from an upload or an HTTPS URL, and service-provider certificates rotate without downtime. The first login can create a user, later logins update names, and attribute presets cover Okta, Entra, Google, and a generic map. OIDC uses the same discovery and provisioning flow. An optional stancl/tenancy resolver, a Blade SSO button, and a JavaScript-free discovery form are included. The admin UI comes in a later phase.
 
 ## Requirements
 
@@ -29,6 +29,12 @@ To try the package from a local checkout before it is on Packagist:
 composer config repositories.gatekeep path ../laravel-gatekeep
 composer require prestonfoshee/laravel-gatekeep:@dev
 ```
+
+## Tenancy and the login form
+
+See [docs/tenancy.md](docs/tenancy.md). `StanclTenantResolver` is first in the default resolver list and returns the current stancl tenant only after tenancy is initialized, so central domains still discover a connection by email. `<x-gatekeep::discovery-form />` posts to `/sso/discover` without JavaScript. Add the `gatekeep.sso-required` middleware to a password login route to send an enforced domain to SSO.
+
+`stancl/tenancy` is suggested, not required. It is a dev dependency here so the resolver can be tested.
 
 ## Testing
 

@@ -2,20 +2,24 @@
 
 declare(strict_types=1);
 use App\Models\User;
+use Gatekeep\Integrations\Stancl\StanclTenantResolver;
 use Gatekeep\Provisioning\DefaultUserProvisioner;
 use Gatekeep\Resolvers\EmailDomainResolver;
 use Gatekeep\Resolvers\SubdomainResolver;
 
 return [
     'route_prefix' => 'sso',
+    'register_routes' => true,
     'middleware' => ['web'],
     'user_model' => User::class,
     'guard' => 'web',
     'home' => '/dashboard',
     'resolvers' => [
+        StanclTenantResolver::class,
         EmailDomainResolver::class,
         SubdomainResolver::class,
     ],
+    'enforce_sso' => false,
     'subdomain' => [
         'base_domain' => env('GATEKEEP_BASE_DOMAIN'),
     ],

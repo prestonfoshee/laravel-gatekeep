@@ -13,6 +13,8 @@ use Gatekeep\Exceptions\SsoException;
 use Gatekeep\Facades\Gatekeep as GatekeepFacade;
 use Gatekeep\Gatekeep;
 use Gatekeep\GatekeepServiceProvider;
+use Gatekeep\Http\Middleware\RedirectIfSsoRequired;
+use Gatekeep\Integrations\Stancl\StanclTenantResolver;
 use Illuminate\Database\Eloquent\Model;
 
 arch()->expect('Gatekeep')->toUseStrictTypes();
@@ -92,6 +94,15 @@ arch('oidc classes are final')
 arch('the oidc driver implements the protocol contract')
     ->expect('Gatekeep\Oidc\OidcDriver')
     ->toImplement(ProtocolDriver::class);
+
+arch('the stancl resolver is a final tenant resolver')
+    ->expect(StanclTenantResolver::class)
+    ->toBeFinal()
+    ->toImplement(TenantResolver::class);
+
+arch('sso middleware is final')
+    ->expect(RedirectIfSsoRequired::class)
+    ->toBeFinal();
 
 arch('connection config validators are final')
     ->expect('Gatekeep\Validation')

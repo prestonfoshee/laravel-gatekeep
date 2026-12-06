@@ -7,6 +7,7 @@ namespace Gatekeep;
 use Closure;
 use Gatekeep\Models\SsoConnection;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Routing\Router;
 
 final class Gatekeep
 {
@@ -14,6 +15,8 @@ final class Gatekeep
      * @var (Closure(list<string>, Authenticatable, SsoConnection): void)|null
      */
     private ?Closure $groupMapper = null;
+
+    private bool $routesRegistered = false;
 
     public function __construct(private readonly DriverManager $drivers) {}
 
@@ -52,5 +55,26 @@ final class Gatekeep
         }
 
         ($this->groupMapper)($groups, $user, $connection);
+    }
+
+    /**
+     * Register the package routes once.
+     *
+     * Automatic registration follows `gatekeep.register_routes`. Call this from a
+     * tenant route group when those routes must run after tenancy is initialized.
+     */
+    public function routes(): void
+    {
+        if ($this->routesRegistered) {
+            return;
+        }
+
+        $this->routesRegistered = true;
+
+        require __DIR__.'/../routes/gatekeep.php';
+
+        $routes = app(Router::class)->getRoutes();
+        $routes->refreshNameLookups();
+        $routes->refreshActionLookups();
     }
 }
