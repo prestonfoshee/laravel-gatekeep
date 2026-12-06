@@ -85,10 +85,11 @@ it('accepts an assertion that is not yet valid only inside the configured skew',
 it('rejects an assertion that is not yet valid outside the configured skew', function () {
     $connection = samlConnection();
     $requestId = startSamlLogin($connection);
+    $now = time();
 
     assertRejectedSaml($connection, SamlResponseFactory::xml(samlAssertionOptions($connection, $requestId, [
-        'notBefore' => time() + 121,
-        'notOnOrAfter' => time() + 600,
+        'notBefore' => $now + 180,
+        'notOnOrAfter' => $now + 600,
     ])), 'expired_assertion');
 
     $this->assertGuest();
