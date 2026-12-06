@@ -1,6 +1,6 @@
 # Gatekeep
 
-Self-hosted, open-source multi-tenant enterprise SSO (SAML 2.0 + OIDC) for Laravel. IdP-initiated SAML is supported and off by default, identity-provider metadata can be imported from an upload or an HTTPS URL, and service-provider certificates rotate without downtime. The first login can create a user, later logins update names, and attribute presets cover Okta, Entra, Google, and a generic map. OIDC uses the same discovery and provisioning flow. An optional stancl/tenancy resolver, a Blade SSO button, and a JavaScript-free discovery form are included. The admin UI comes in a later phase.
+Self-hosted, open-source multi-tenant enterprise SSO (SAML 2.0 + OIDC) for Laravel. IdP-initiated SAML is supported and off by default, identity-provider metadata can be imported from an upload or an HTTPS URL, and service-provider certificates rotate without downtime. The first login can create a user, later logins update names, and attribute presets cover Okta, Entra, Google, and a generic map. OIDC uses the same discovery and provisioning flow. An optional stancl/tenancy resolver, a Blade SSO button, and a JavaScript-free discovery form are included. The admin UI is a separate package.
 
 ## Requirements
 
@@ -35,6 +35,44 @@ composer require prestonfoshee/laravel-gatekeep:@dev
 See [docs/tenancy.md](docs/tenancy.md). `StanclTenantResolver` is first in the default resolver list and returns the current stancl tenant only after tenancy is initialized, so central domains still discover a connection by email. `<x-gatekeep::discovery-form />` posts to `/sso/discover` without JavaScript. Add the `gatekeep.sso-required` middleware to a password login route to send an enforced domain to SSO.
 
 `stancl/tenancy` is suggested, not required. It is a dev dependency here so the resolver can be tested.
+
+## Admin UI
+
+`packages/admin` is optional. It is an Inertia, React, and TypeScript UI for connections, metadata import, the attribute map, a connection test, and the login-attempt log. Inertia is a dependency of that package, not of the core package.
+
+The UI is authorized with the `manageSso` gate. The tenant is the current stancl tenant, or the subdomain. An email address does not select the tenant. Apps that use neither stancl nor subdomains can name the tenant from the request:
+
+```php
+use Illuminate\Http\Request;
+
+Gatekeep\Admin\GatekeepAdmin::resolveTenantUsing(function (Request $request): ?string {
+    $key = $request->user()->tenant_key ?? null;
+
+    return is_string($key) ? $key : null;
+});
+```
+
+Define `manageSso` again from `AppServiceProvider::boot()` to replace the default, or narrow it:
+
+```php
+Gatekeep\Admin\GatekeepAdmin::authorizeUsing(
+    fn ($user, string $tenantKey): bool => $user->canManageTenant($tenantKey) === true,
+);
+```
+
+Prebuilt Vite assets ship in the package. Publish the config to change the prefix:
+
+```bash
+php artisan vendor:publish --tag=gatekeep-admin-config
+```
+
+For a local app, require both packages from this checkout:
+
+```bash
+composer config repositories.gatekeep path ../laravel-gatekeep
+composer config repositories.gatekeep-admin path ../laravel-gatekeep/packages/admin
+composer require prestonfoshee/laravel-gatekeep:@dev prestonfoshee/laravel-gatekeep-admin:*
+```
 
 ## Testing
 

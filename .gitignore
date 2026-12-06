@@ -1,5 +1,8 @@
 /vendor
 /node_modules
+/packages/admin/node_modules
+/packages/admin/coverage
+/packages/admin/.vite
 composer.lock
 .phpunit.cache
 .phpunit.result.cache

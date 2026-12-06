@@ -30,6 +30,7 @@
         "pestphp/pest": "^3.8.3 || ^4.4.1",
         "pestphp/pest-plugin-arch": "^3.1.1 || ^4.0",
         "pestphp/pest-plugin-laravel": "^3.2 || ^4.0",
+        "prestonfoshee/laravel-gatekeep-admin": "*",
         "stancl/tenancy": "^3.10"
     },
     "suggest": {
@@ -69,5 +70,11 @@
         }
     },
     "minimum-stability": "dev",
-    "prefer-stable": true
+    "prefer-stable": true,
+    "repositories": [
+        {
+            "type": "path",
+            "url": "packages/admin"
+        }
+    ]
 }
