@@ -1,0 +1,14 @@
+.git
+.github
+**/.env
+**/node_modules
+**/vendor
+**/composer.lock
+demo/public/build
+demo/bootstrap/cache/*.php
+demo/public/hot
+demo/database/database.sqlite
+.phpunit.cache
+.phpunit.result.cache
+coverage
+build

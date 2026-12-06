@@ -74,6 +74,12 @@ composer config repositories.gatekeep-admin path ../laravel-gatekeep/packages/ad
 composer require prestonfoshee/laravel-gatekeep:@dev prestonfoshee/laravel-gatekeep-admin:*
 ```
 
+## Demo
+
+`demo/` is a Breeze React app with two seeded tenants. `acme.test` signs in with Keycloak SAML and `globex.test` signs in with Keycloak OIDC. `docker compose up --build` starts the app, Postgres, and Keycloak, which imports `demo/keycloak/realm.json`. See [demo/README.md](demo/README.md). Okta and Entra setup for a free tenant is in [demo/docs/okta.md](demo/docs/okta.md) and [demo/docs/entra.md](demo/docs/entra.md).
+
+The core package does not require Inertia, React, or Vite. The demo requires this package and `packages/admin` as path repositories.
+
 ## Testing
 
 ```bash
