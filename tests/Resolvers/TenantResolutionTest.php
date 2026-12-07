@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use Gatekeep\Contracts\TenantResolver;
+use Gatekeep\Contracts\UserProvisioner;
+use Gatekeep\Exceptions\ProvisioningDenied;
 use Gatekeep\Resolvers\ChainResolver;
 use Gatekeep\Resolvers\EmailDomainResolver;
 use Gatekeep\Resolvers\SubdomainResolver;
@@ -132,6 +134,28 @@ it('falls through a disabled email connection to the subdomain', function () {
     ]));
 
     expect($tenantKey)->toBe('other');
+});
+
+it('rejects a resolver list that is not an array of resolver classes', function (mixed $resolvers) {
+    config(['gatekeep.resolvers' => $resolvers]);
+
+    expect(fn () => app(ChainResolver::class))->toThrow(InvalidArgumentException::class);
+})->with([
+    'string' => 'nope',
+    'unrelated class' => [[stdClass::class]],
+]);
+
+it('rejects a resolver binding that does not implement the contract', function () {
+    config(['gatekeep.resolvers' => [EmailDomainResolver::class]]);
+    app()->bind(EmailDomainResolver::class, fn (): stdClass => new stdClass);
+
+    expect(fn () => app(ChainResolver::class))->toThrow(InvalidArgumentException::class);
+});
+
+it('rejects a provisioner that does not implement the contract', function () {
+    config()->set('gatekeep.provisioning.provisioner', stdClass::class);
+
+    expect(fn () => app(UserProvisioner::class))->toThrow(ProvisioningDenied::class);
 });
 
 it('rejects a nested chain resolver in the configured order', function () {

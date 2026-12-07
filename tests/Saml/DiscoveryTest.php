@@ -34,6 +34,14 @@ it('returns no sso when the domain has no enabled connection', function () {
     $response->assertJsonPath('message', 'no SSO');
 });
 
+it('returns no sso when the subdomain has no enabled connection', function () {
+    config()->set('gatekeep.subdomain.base_domain', 'app.test');
+
+    $this->post('/sso/discover', [], ['Host' => 'lonely.app.test'])
+        ->assertStatus(422)
+        ->assertJsonPath('message', 'no SSO');
+});
+
 it('returns no sso for an unknown email', function () {
     samlConnection();
 

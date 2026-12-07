@@ -1,6 +1,5 @@
 {
     "name": "prestonfoshee/laravel-gatekeep-admin",
-    "version": "dev-main",
     "description": "Inertia and React admin UI for Gatekeep SSO connections.",
     "keywords": [
         "laravel",

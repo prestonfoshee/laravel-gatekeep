@@ -1,6 +1,5 @@
 {
     "name": "prestonfoshee/laravel-gatekeep",
-    "version": "dev-main",
     "description": "Self-hosted, open-source multi-tenant enterprise SSO (SAML 2.0 + OIDC) for Laravel.",
     "keywords": [
         "laravel",
@@ -52,6 +51,8 @@
         "prepare": "@php vendor/bin/testbench package:discover --ansi",
         "analyse": "vendor/bin/phpstan analyse --memory-limit=512M",
         "test": "vendor/bin/pest",
+        "test:coverage": "vendor/bin/pest --coverage --min=90",
+        "test:mutate": "vendor/bin/pest --mutate --covered-only --min=65 --class=Gatekeep\\\\Validation\\\\ConnectionConfigValidator --class=Gatekeep\\\\Oidc\\\\IdTokenValidator",
         "format": "vendor/bin/pint"
     },
     "config": {
@@ -75,7 +76,12 @@
     "repositories": [
         {
             "type": "path",
-            "url": "packages/admin"
+            "url": "packages/admin",
+            "options": {
+                "versions": {
+                    "prestonfoshee/laravel-gatekeep-admin": "dev-main"
+                }
+            }
         }
     ]
 }
