@@ -13,7 +13,6 @@ return new class extends Migration
         Schema::create('sso_connection_domains', function (Blueprint $table): void {
             $table->string('domain')->primary();
             $table->foreignUlid('sso_connection_id')->constrained('sso_connections')->cascadeOnDelete();
-            $table->timestamp('verified_at')->nullable();
         });
     }
 

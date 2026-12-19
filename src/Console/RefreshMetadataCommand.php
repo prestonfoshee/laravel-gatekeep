@@ -10,6 +10,7 @@ use Gatekeep\Metadata\MetadataImporter;
 use Gatekeep\Models\SsoConnection;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\LazyCollection;
 
 final class RefreshMetadataCommand extends Command
 {
@@ -47,15 +48,14 @@ final class RefreshMetadataCommand extends Command
     }
 
     /**
-     * @return list<SsoConnection>
+     * @return LazyCollection<int, SsoConnection>
      */
-    private function connections(): array
+    private function connections(): LazyCollection
     {
         $query = SsoConnection::query()
             ->where('protocol', Protocol::Saml)
             ->whereNotNull('metadata_url')
-            ->where('metadata_url', '!=', '')
-            ->orderBy('id');
+            ->where('metadata_url', '!=', '');
 
         $only = $this->argument('connection');
 
@@ -63,6 +63,6 @@ final class RefreshMetadataCommand extends Command
             $query->whereKey($only);
         }
 
-        return array_values($query->get()->all());
+        return $query->lazyById();
     }
 }

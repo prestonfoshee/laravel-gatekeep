@@ -38,6 +38,7 @@ it('merges the published gatekeep config', function () {
         ->and(config('gatekeep.metadata_refresh.schedule'))->toBe('daily')
         ->and(config('gatekeep.metadata.max_bytes'))->toBe(262144)
         ->and(config('gatekeep.audit.enabled'))->toBeTrue()
+        ->and(config('gatekeep.audit.retention_days'))->toBe(90)
         ->and(config('gatekeep.redirect.allowed_hosts'))->toBe([])
         ->and(config('gatekeep.rate_limits.discover_per_minute'))->toBe(10)
         ->and(config('gatekeep.rate_limits.acs_per_minute'))->toBe(30);

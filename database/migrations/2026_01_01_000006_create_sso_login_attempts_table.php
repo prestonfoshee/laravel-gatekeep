@@ -17,6 +17,9 @@ return new class extends Migration
             $table->string('error_code')->nullable();
             $table->string('ip', 45)->nullable();
             $table->timestamps();
+
+            $table->index(['sso_connection_id', 'id']);
+            $table->index(['created_at']);
         });
     }
 

@@ -6,14 +6,12 @@ namespace Gatekeep\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Support\Carbon;
 
 /**
  * Unique domain lookup row for an SSO connection.
  *
  * @property string $domain
  * @property string $sso_connection_id
- * @property Carbon|null $verified_at
  */
 final class SsoConnectionDomain extends Model
 {
@@ -30,18 +28,7 @@ final class SsoConnectionDomain extends Model
     protected $fillable = [
         'domain',
         'sso_connection_id',
-        'verified_at',
     ];
-
-    /**
-     * @return array<string, string>
-     */
-    protected function casts(): array
-    {
-        return [
-            'verified_at' => 'datetime',
-        ];
-    }
 
     /**
      * @return BelongsTo<SsoConnection, $this>
