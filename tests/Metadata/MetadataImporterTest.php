@@ -82,6 +82,31 @@ XML;
         ->toThrow(MetadataImportException::class);
 });
 
+it('rejects metadata with a non-https single sign-on service url', function (string $location) {
+    $escaped = htmlspecialchars($location, ENT_QUOTES | ENT_XML1, 'UTF-8');
+    $xml = <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<md:EntityDescriptor xmlns:md="urn:oasis:names:tc:SAML:2.0:metadata" entityID="https://idp.example/entity">
+  <md:IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
+    <md:KeyDescriptor use="signing">
+      <ds:KeyInfo xmlns:ds="http://www.w3.org/2000/09/xmldsig#">
+        <ds:X509Data><ds:X509Certificate>MIIB</ds:X509Certificate></ds:X509Data>
+      </ds:KeyInfo>
+    </md:KeyDescriptor>
+    <md:SingleSignOnService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect" Location="{$escaped}"/>
+  </md:IDPSSODescriptor>
+</md:EntityDescriptor>
+XML;
+
+    expect(fn () => app(MetadataImporter::class)->fromXml($xml))
+        ->toThrow(MetadataImportException::class, 'The identity provider metadata could not be imported.');
+})->with([
+    'plain http' => 'http://idp.example/sso',
+    'javascript scheme' => 'javascript:alert(1)',
+    'ftp scheme' => 'ftp://idp.example/sso',
+    'https without host' => 'https://',
+]);
+
 it('rejects an xxe metadata document', function () {
     $xml = fixtureXml('xxe-metadata.xml');
 

@@ -98,11 +98,23 @@ final class MetadataImporter
         $url = $service['url'] ?? null;
         $binding = $service['binding'] ?? null;
 
-        if (! is_string($url) || filter_var($url, FILTER_VALIDATE_URL) === false || $binding !== Constants::BINDING_HTTP_REDIRECT) {
+        if (! is_string($url) || ! $this->isHttpsUrl($url) || $binding !== Constants::BINDING_HTTP_REDIRECT) {
             throw new MetadataImportException('The identity provider metadata could not be imported.');
         }
 
         return new ImportedIdpMetadata($entityId, $url, $this->certificates($idp));
+    }
+
+    private function isHttpsUrl(string $url): bool
+    {
+        if (filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return false;
+        }
+
+        $scheme = parse_url($url, PHP_URL_SCHEME);
+        $host = parse_url($url, PHP_URL_HOST);
+
+        return is_string($scheme) && strtolower($scheme) === 'https' && is_string($host) && $host !== '';
     }
 
     /**

@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Gatekeep;
 
 use Closure;
+use Gatekeep\Http\CsrfExemption;
 use Gatekeep\Models\SsoConnection;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Routing\RouteCollectionInterface;
 use Illuminate\Routing\Router;
 
 final class Gatekeep
@@ -71,10 +73,28 @@ final class Gatekeep
 
         $this->routesRegistered = true;
 
+        $router = app(Router::class);
+
         require __DIR__.'/../routes/gatekeep.php';
 
-        $routes = app(Router::class)->getRoutes();
+        $routes = $router->getRoutes();
         $routes->refreshNameLookups();
         $routes->refreshActionLookups();
+
+        $this->exemptAssertionConsumerFromCsrf($routes);
+    }
+
+    private function exemptAssertionConsumerFromCsrf(RouteCollectionInterface $routes): void
+    {
+        $acsRoute = $routes->getByName('gatekeep.saml.acs');
+
+        if ($acsRoute === null) {
+            return;
+        }
+
+        $uri = ltrim($acsRoute->uri(), '/');
+        $wildcard = preg_replace('/\{[^}]+\}/', '*', $uri);
+
+        CsrfExemption::except(is_string($wildcard) ? $wildcard : $uri);
     }
 }

@@ -17,7 +17,6 @@ use Gatekeep\Contracts\ReplayGuard;
 use Gatekeep\Contracts\TenantResolver;
 use Gatekeep\Contracts\UserProvisioner;
 use Gatekeep\Exceptions\ProvisioningDenied;
-use Gatekeep\Http\CsrfExemption;
 use Gatekeep\Http\Middleware\RedirectIfSsoRequired;
 use Gatekeep\Oidc\OidcDriver;
 use Gatekeep\Replay\CacheReplayGuard;
@@ -129,7 +128,6 @@ final class GatekeepServiceProvider extends PackageServiceProvider
         $this->registerMiddleware();
         $this->registerRateLimiters();
         $this->registerRoutes();
-        $this->exemptAssertionConsumerFromCsrf();
         $this->schedulePrune();
         $this->scheduleMetadataRefresh();
     }
@@ -161,6 +159,14 @@ final class GatekeepServiceProvider extends PackageServiceProvider
         RateLimiter::for('gatekeep-oidc', function (Request $request) {
             return Limit::perMinute($this->rateLimit('acs_per_minute', 30))->by('oidc|'.($request->ip() ?? 'unknown'));
         });
+
+        RateLimiter::for('gatekeep-login', function (Request $request) {
+            return Limit::perMinute($this->rateLimit('login_per_minute', 60))->by('login|'.($request->ip() ?? 'unknown'));
+        });
+
+        RateLimiter::for('gatekeep-metadata', function (Request $request) {
+            return Limit::perMinute($this->rateLimit('metadata_per_minute', 60))->by('metadata|'.($request->ip() ?? 'unknown'));
+        });
     }
 
     private function rateLimit(string $key, int $default): int
@@ -169,14 +175,6 @@ final class GatekeepServiceProvider extends PackageServiceProvider
         $limit = is_numeric($value) ? (int) $value : $default;
 
         return max(1, $limit);
-    }
-
-    private function exemptAssertionConsumerFromCsrf(): void
-    {
-        $prefix = config('gatekeep.route_prefix', 'sso');
-        $prefix = is_string($prefix) ? trim($prefix, '/') : 'sso';
-
-        CsrfExemption::except($prefix.'/saml/*/acs');
     }
 
     private function schedulePrune(): void

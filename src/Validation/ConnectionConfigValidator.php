@@ -46,7 +46,7 @@ final class ConnectionConfigValidator
             ],
             Protocol::Saml => [
                 'idp_entity_id' => ['required', 'string', 'max:2048'],
-                'sso_url' => ['required', 'string', 'max:2048', 'url'],
+                'sso_url' => ['required', 'string', 'max:2048', 'url', 'starts_with:https://'],
                 'x509_certs' => ['required', 'array', 'min:1'],
                 'x509_certs.*' => ['required', 'string'],
                 'sp_entity_id' => ['sometimes', 'nullable', 'string', 'max:2048'],

@@ -292,7 +292,9 @@ final class OidcDriver implements ProtocolDriver
             throw new InvalidSignature;
         }
 
-        if (! $this->replay->claim($connection->id, 'oidc:'.$jti, CarbonImmutable::createFromTimestamp($expires))) {
+        $expiresAt = CarbonImmutable::createFromTimestamp($expires)->addSeconds($this->clockSkew());
+
+        if (! $this->replay->claim($connection->id, 'oidc:'.$jti, $expiresAt)) {
             throw new ReplayDetected;
         }
     }
@@ -355,6 +357,14 @@ final class OidcDriver implements ProtocolDriver
         }
 
         return $groups;
+    }
+
+    private function clockSkew(): int
+    {
+        $value = config('gatekeep.oidc.clock_skew_seconds', 120);
+        $seconds = is_numeric($value) ? (int) $value : 120;
+
+        return max(0, $seconds);
     }
 
     private function usePkce(): bool

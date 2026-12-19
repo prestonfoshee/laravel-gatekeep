@@ -22,6 +22,7 @@ Route::middleware(is_array($middleware) ? $middleware : ['web'])
             ->name('discover');
 
         Route::get('/saml/{connection}/metadata', MetadataController::class)
+            ->middleware('throttle:gatekeep-metadata')
             ->name('saml.metadata');
 
         Route::post('/saml/{connection}/acs', AssertionConsumerServiceController::class)
@@ -34,5 +35,6 @@ Route::middleware(is_array($middleware) ? $middleware : ['web'])
             ->name('oidc.callback');
 
         Route::get('/{connection}/login', LoginController::class)
+            ->middleware('throttle:gatekeep-login')
             ->name('login');
     });
