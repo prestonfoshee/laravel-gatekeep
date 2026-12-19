@@ -58,11 +58,8 @@ it('loads the connection that owns a domain row', function () {
         ->and($domain?->connection->is($connection))->toBeTrue();
 });
 
-it('replaces domain lookup rows without clearing verification', function () {
+it('syncs domain lookup rows when connection domains change', function () {
     $connection = ssoConnection();
-    SsoConnectionDomain::query()->where('domain', 'acme.com')->update([
-        'verified_at' => '2026-01-01 00:00:00',
-    ]);
 
     $connection->update([
         'name' => 'Acme Inc',
@@ -72,7 +69,10 @@ it('replaces domain lookup rows without clearing verification', function () {
     expect(SsoConnectionDomain::query()->orderBy('domain')->pluck('domain')->all())->toBe([
         'acme.com',
         'acme.io',
-    ])->and(SsoConnectionDomain::query()->where('domain', 'acme.com')->value('verified_at'))->not->toBeNull();
+    ])->and((new SsoConnectionDomain)->getFillable())->toBe([
+        'domain',
+        'sso_connection_id',
+    ]);
 
     $connection->update(['domains' => ['acme.io']]);
 

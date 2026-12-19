@@ -54,6 +54,7 @@ return [
     ],
     'audit' => [
         'enabled' => true,
+        'retention_days' => 90,
     ],
     'redirect' => [
         'allowed_hosts' => [],

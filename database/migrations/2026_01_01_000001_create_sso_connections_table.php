@@ -17,10 +17,10 @@ return new class extends Migration
             $table->string('protocol');
             $table->boolean('enabled')->default(true);
             $table->json('domains');
-            $table->text('config');
+            $table->longText('config');
             $table->json('attribute_map')->nullable();
             $table->json('provisioning')->nullable();
-            $table->string('metadata_url')->nullable();
+            $table->text('metadata_url')->nullable();
             $table->timestamp('metadata_refreshed_at')->nullable();
             $table->timestamps();
         });
