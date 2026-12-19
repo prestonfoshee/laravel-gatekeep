@@ -84,7 +84,7 @@ final class SamlDriver implements ProtocolDriver
 
     public function handleCallback(SsoConnection $connection, Request $request): SsoUser
     {
-        $stored = session(SamlSession::requestId($connection->id));
+        $stored = session()->pull(SamlSession::requestId($connection->id));
         $requestId = is_string($stored) && $stored !== '' ? $stored : null;
 
         // Unsolicited responses are accepted only when this connection allows IdP-initiated
@@ -181,7 +181,8 @@ final class SamlDriver implements ProtocolDriver
             throw new InvalidSignature;
         }
 
-        $expiresAt = CarbonImmutable::createFromTimestamp($auth->getLastAssertionNotOnOrAfter());
+        $expiresAt = CarbonImmutable::createFromTimestamp($auth->getLastAssertionNotOnOrAfter())
+            ->addSeconds($this->clockSkew());
 
         if (! $this->replay->claim($connection->id, $assertionId, $expiresAt)) {
             throw new ReplayDetected;
@@ -298,17 +299,26 @@ final class SamlDriver implements ProtocolDriver
             $backup[$key] = is_string($current) ? $current : null;
         }
 
+        $scheme = $request->getScheme();
+        $host = $request->getHost();
+        $httpHost = $request->getHttpHost();
         $port = $request->getPort();
-        Utils::setSelfProtocol($request->getScheme());
-        Utils::setSelfHost($request->getHost());
+        $isSecure = $request->isSecure();
+        $requestUri = $request->getRequestUri();
+        $queryString = (string) ($request->getQueryString() ?? '');
+
+        // Clear any pre-existing php-saml static URL state (including $_baseurlpath) before aligning to this request.
+        Utils::setBaseURL('');
+        Utils::setSelfProtocol($scheme);
+        Utils::setSelfHost($host);
         Utils::setSelfPort($port);
 
-        $_SERVER['HTTP_HOST'] = $request->getHttpHost();
-        $_SERVER['SERVER_NAME'] = $request->getHost();
+        $_SERVER['HTTP_HOST'] = $httpHost;
+        $_SERVER['SERVER_NAME'] = $host;
         $_SERVER['SERVER_PORT'] = (string) $port;
-        $_SERVER['HTTPS'] = $request->isSecure() ? 'on' : 'off';
-        $_SERVER['REQUEST_URI'] = $request->getRequestUri();
-        $_SERVER['QUERY_STRING'] = (string) ($request->getQueryString() ?? '');
+        $_SERVER['HTTPS'] = $isSecure ? 'on' : 'off';
+        $_SERVER['REQUEST_URI'] = $requestUri;
+        $_SERVER['QUERY_STRING'] = $queryString;
 
         return $backup;
     }
@@ -318,6 +328,9 @@ final class SamlDriver implements ProtocolDriver
      */
     private function restoreServer(array $backup): void
     {
+        // Clears php-saml's static protocol, host, port, and baseurlpath so Octane workers do not leak URL state.
+        Utils::setBaseURL('');
+
         foreach ($backup as $key => $value) {
             if ($value === null) {
                 unset($_SERVER[$key]);

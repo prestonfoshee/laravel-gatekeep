@@ -62,5 +62,7 @@ return [
     'rate_limits' => [
         'discover_per_minute' => 10,
         'acs_per_minute' => 30,
+        'login_per_minute' => 60,
+        'metadata_per_minute' => 60,
     ],
 ];

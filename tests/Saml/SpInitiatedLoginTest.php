@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use Gatekeep\Contracts\UserProvisioner;
+use Gatekeep\Exceptions\SsoException;
 use Gatekeep\Models\LoginAttempt;
 use Gatekeep\Saml\SamlSession;
+use Gatekeep\Saml\SamlSettingsFactory;
 use Gatekeep\Tests\Fixtures\User;
 use Gatekeep\Tests\Support\RecordingProvisioner;
 use Gatekeep\Tests\Support\SamlResponseFactory;
@@ -56,6 +58,7 @@ it('logs the user in from a signed assertion', function () {
     $response->assertRedirect('/account');
     $this->assertAuthenticated();
     expect(session()->getId())->not->toBe($before)
+        ->and(session(SamlSession::requestId($connection->id)))->toBeNull()
         ->and(User::query()->count())->toBe(1)
         ->and(LoginAttempt::query()->where('status', 'succeeded')->whereNull('error_code')->count())->toBe(1);
 
@@ -240,11 +243,61 @@ it('rejects a replayed assertion', function () {
     postSamlAssertion($connection, $xml)->assertRedirect();
     $this->assertAuthenticated();
 
+    // Re-seed the AuthnRequest id to exercise the replay guard directly.
+    session()->put(SamlSession::requestId($connection->id), $requestId);
+
     assertRejectedSaml($connection, $xml, 'replay_detected');
 
     expect(User::query()->count())->toBe(1)
         ->and(LoginAttempt::query()->where('error_code', 'replay_detected')->count())->toBe(1);
 });
+
+it('consumes the stored authn request id on first callback so it cannot be reused', function () {
+    $connection = samlConnection();
+    $requestId = startSamlLogin($connection);
+
+    postSamlAssertion($connection, SamlResponseFactory::xml(samlAssertionOptions($connection, $requestId)))->assertRedirect();
+    expect(session(SamlSession::requestId($connection->id)))->toBeNull();
+
+    // A second freshly signed assertion reusing the same InResponseTo must be rejected.
+    assertRejectedSaml(
+        $connection,
+        SamlResponseFactory::xml(samlAssertionOptions($connection, $requestId)),
+        'in_response_to_mismatch',
+    );
+});
+
+it('consumes the stored authn request id even when the callback fails', function () {
+    $connection = samlConnection();
+    $requestId = startSamlLogin($connection);
+
+    assertRejectedSaml($connection, SamlResponseFactory::xml(samlAssertionOptions($connection, $requestId, [
+        'sign' => false,
+    ])), 'invalid_signature');
+
+    expect(session(SamlSession::requestId($connection->id)))->toBeNull();
+
+    assertRejectedSaml(
+        $connection,
+        SamlResponseFactory::xml(samlAssertionOptions($connection, $requestId)),
+        'in_response_to_mismatch',
+    );
+});
+
+it('rejects a non-https saml sso_url in settings factory', function (string $ssoUrl) {
+    $connection = samlConnection();
+    $connection->config = array_replace($connection->config, [
+        'sso_url' => $ssoUrl,
+    ]);
+
+    expect(fn () => app(SamlSettingsFactory::class)->forConnection($connection))
+        ->toThrow(SsoException::class);
+})->with([
+    'plain http' => 'http://idp.acme.test/sso',
+    'javascript scheme' => 'javascript:alert(1)',
+    'ftp scheme' => 'ftp://idp.acme.test/sso',
+    'missing host' => 'https://',
+]);
 
 it('sends an open redirect relay state to the configured home path', function () {
     $connection = samlConnection();

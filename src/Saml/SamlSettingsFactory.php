@@ -106,8 +106,16 @@ final class SamlSettingsFactory
     private function ssoUrl(array $config): string
     {
         $url = $this->requiredString($config, 'sso_url');
+        $scheme = parse_url($url, PHP_URL_SCHEME);
+        $host = parse_url($url, PHP_URL_HOST);
 
-        if (filter_var($url, FILTER_VALIDATE_URL) === false) {
+        if (
+            filter_var($url, FILTER_VALIDATE_URL) === false
+            || ! is_string($scheme)
+            || strtolower($scheme) !== 'https'
+            || ! is_string($host)
+            || $host === ''
+        ) {
             throw new SsoException('The SSO connection is not configured for SAML.');
         }
 

@@ -55,3 +55,16 @@ it('rejects a saml config without certificates', function () {
         'x509_certs' => [],
     ]))->toThrow(ValidationException::class);
 });
+
+it('rejects a saml sso_url that is not a valid https url', function (string $ssoUrl) {
+    expect(fn () => app(ConnectionConfigValidator::class)->validate(Protocol::Saml, [
+        'idp_entity_id' => 'https://idp.acme.test/entity',
+        'sso_url' => $ssoUrl,
+        'x509_certs' => ['cert-a'],
+    ]))->toThrow(ValidationException::class);
+})->with([
+    'plain http' => 'http://idp.acme.test/sso',
+    'javascript scheme' => 'javascript:alert(1)',
+    'not a url' => 'not-a-url',
+    'https without host' => 'https://',
+]);
