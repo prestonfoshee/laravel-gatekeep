@@ -196,7 +196,7 @@ it('isolates sequential multi-tenant saml callbacks across different hosts, port
 
         expect(Utils::getSelfProtocol())->toBe('https')
             ->and(Utils::getSelfHost())->toBe('clean.example.test')
-            ->and(Utils::getSelfPort())->toBe(443)
+            ->and((int) Utils::getSelfPort())->toBe(443)
             ->and(Utils::getSelfURLhost())->toBe('https://clean.example.test');
     } finally {
         Utils::setBaseURL('');
