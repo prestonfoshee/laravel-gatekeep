@@ -2,12 +2,15 @@
 
 declare(strict_types=1);
 
+use Gatekeep\Contracts\HostResolver;
 use Gatekeep\Exceptions\AudienceMismatch;
 use Gatekeep\Exceptions\ExpiredAssertion;
 use Gatekeep\Exceptions\InvalidSignature;
 use Gatekeep\Oidc\IdTokenValidator;
 use Gatekeep\Oidc\JwksCache;
 use Gatekeep\Oidc\OidcConfiguration;
+use Gatekeep\Tests\Support\StaticHostResolver;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Jose\Component\Core\AlgorithmManager;
@@ -17,6 +20,10 @@ use Jose\Component\Signature\JWSBuilder;
 use Jose\Component\Signature\Serializer\CompactSerializer;
 
 beforeEach(function () {
+    Cache::flush();
+    app()->instance(HostResolver::class, new StaticHostResolver([
+        'idp.acme.test' => ['1.1.1.1'],
+    ]));
     Http::preventStrayRequests();
     Http::fake([
         'https://idp.acme.test/jwks' => Http::response(oidcJwks()),
@@ -69,12 +76,91 @@ it('treats a negative clock skew as no skew', function () {
     ])))->toThrow(ExpiredAssertion::class);
 });
 
-it('rejects a signed token that does not name a key', function () {
+it('validates a signed token without kid when jwks has a single compatible asymmetric public key', function () {
+    $claims = validateIdToken(signedPayload(idTokenPayload(), [
+        'alg' => 'RS256',
+        'typ' => 'JWT',
+    ]));
+
+    expect($claims['sub'])->toBe('user-1')
+        ->and($claims['nonce'])->toBe('nonce-1');
+
+    // Also succeeds when the single JWK omits optional use/alg/kid fields.
+    Cache::flush();
+    $minimalKey = (new JWKFactory)->fromKey(oidcPrivateKey())->toPublic()->jsonSerialize();
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://idp.acme.test/jwks' => Http::response(['keys' => [$minimalKey]]),
+    ]);
+
+    $minimalClaims = validateIdToken(signedPayload(idTokenPayload(), [
+        'alg' => 'RS256',
+        'typ' => 'JWT',
+    ]));
+
+    expect($minimalClaims['sub'])->toBe('user-1');
+});
+
+it('rejects a signed token without kid when jwks contains multiple keys', function () {
+    $first = oidcJwks('key-1')['keys'][0];
+    $second = oidcJwks('key-2')['keys'][0];
+
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://idp.acme.test/jwks' => Http::response(['keys' => [$first, $second]]),
+    ]);
+
     expect(fn () => validateIdToken(signedPayload(idTokenPayload(), [
         'alg' => 'RS256',
         'typ' => 'JWT',
     ])))->toThrow(InvalidSignature::class);
 });
+
+it('rejects a signed token without kid when the single jwks key is incompatible or non-asymmetric', function (array $keys) {
+    $uri = 'https://idp.acme.test/jwks';
+    Cache::put('gatekeep.oidc.jwks.'.hash('sha256', $uri), $keys, 60);
+    Http::swap(new Factory);
+    Http::preventStrayRequests();
+    Http::fake([
+        $uri => Http::response(['keys' => $keys]),
+    ]);
+
+    expect(fn () => validateIdToken(signedPayload(idTokenPayload(), [
+        'alg' => 'RS256',
+        'typ' => 'JWT',
+    ])))->toThrow(InvalidSignature::class);
+})->with([
+    'encryption key use=enc' => fn (): array => [
+        (new JWKFactory)->fromKey(oidcPrivateKey(), null, ['alg' => 'RS256', 'use' => 'enc'])->toPublic()->jsonSerialize(),
+    ],
+    'mismatched alg' => fn (): array => [
+        (new JWKFactory)->fromKey(oidcPrivateKey(), null, ['alg' => 'RS384', 'use' => 'sig'])->toPublic()->jsonSerialize(),
+    ],
+    'mismatched key type ec' => fn (): array => [
+        (new JWKFactory)->ec('P-256', ['alg' => 'ES256', 'use' => 'sig'])->toPublic()->jsonSerialize(),
+    ],
+    'symmetric oct key' => fn (): array => [
+        ['kty' => 'oct', 'k' => 'c2VjcmV0', 'alg' => 'RS256', 'use' => 'sig'],
+    ],
+    'private rsa key material' => fn (): array => [
+        (new JWKFactory)->fromKey(oidcPrivateKey(), null, ['alg' => 'RS256', 'use' => 'sig'])->jsonSerialize(),
+    ],
+]);
+
+it('rejects an empty, non-string, or unmatched kid even with a single-key jwks', function (mixed $kid) {
+    expect(fn () => validateIdToken(signedPayload(idTokenPayload(), [
+        'alg' => 'RS256',
+        'typ' => 'JWT',
+        'kid' => $kid,
+    ])))->toThrow(InvalidSignature::class);
+})->with([
+    'empty kid' => '',
+    'null kid' => null,
+    'numeric kid' => 42,
+    'unmatched kid' => 'other-key',
+]);
 
 it('accepts an id token with several audiences and a matching authorized party', function () {
     $claims = validateIdToken(oidcIdToken([

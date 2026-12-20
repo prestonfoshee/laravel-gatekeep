@@ -7,11 +7,11 @@ namespace Gatekeep\Metadata;
 use Gatekeep\Events\IdpCertificateChanged;
 use Gatekeep\Events\IdpMetadataRefreshed;
 use Gatekeep\Exceptions\MetadataImportException;
+use Gatekeep\Exceptions\SsoException;
 use Gatekeep\Models\SsoConnection;
+use Gatekeep\Support\OutboundHttpClient;
 use Gatekeep\ValueObjects\ImportedIdpMetadata;
-use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Event;
-use Illuminate\Support\Facades\Http;
 use OneLogin\Saml2\Constants;
 use OneLogin\Saml2\IdPMetadataParser;
 use Throwable;
@@ -19,14 +19,12 @@ use Throwable;
 /**
  * Imports IdP metadata from an XML document or an HTTPS URL.
  *
- * Remote documents are fetched with the Laravel HTTP client. parseRemoteXML() is not
+ * Remote documents are fetched through OutboundHttpClient. parseRemoteXML() is not
  * used: it follows redirects, allows plain HTTP, and disables peer verification.
  */
 final class MetadataImporter
 {
-    private const MAX_REDIRECTS = 3;
-
-    public function __construct(private readonly MetadataUrlGuard $urls) {}
+    public function __construct(private readonly OutboundHttpClient $http) {}
 
     public function fromXml(string $xml): ImportedIdpMetadata
     {
@@ -49,6 +47,8 @@ final class MetadataImporter
 
     public function importFromUrl(SsoConnection $connection, string $url): void
     {
+        $url = trim($url);
+
         $this->apply($connection, $this->fromXml($this->fetch($url)), $url);
     }
 
@@ -165,138 +165,19 @@ final class MetadataImporter
 
     private function fetch(string $url): string
     {
-        return $this->download($url, self::MAX_REDIRECTS, []);
-    }
-
-    /**
-     * @param  array<string, true>  $seen
-     */
-    private function download(string $url, int $redirectsRemaining, array $seen): string
-    {
-        if (isset($seen[$url]) || $redirectsRemaining < 0) {
-            throw new MetadataImportException('The metadata URL is not allowed.');
-        }
-
-        $seen[$url] = true;
-        $response = $this->request($url);
-
-        if ($response->redirect()) {
-            $location = $response->header('Location');
-
-            if ($location === '') {
-                throw new MetadataImportException('The metadata URL is not allowed.');
-            }
-
-            return $this->download($this->resolveRedirect($url, $location), $redirectsRemaining - 1, $seen);
-        }
-
-        if (! $response->successful()) {
-            throw new MetadataImportException('The identity provider metadata could not be imported.');
-        }
-
-        return $this->body($response);
-    }
-
-    private function request(string $url): Response
-    {
-        $host = $this->urls->host($url);
-        $addresses = $this->urls->addresses($url);
-        $maxBytes = $this->maxBytes();
-        $options = [
-            'timeout' => 10,
-            'connect_timeout' => 5,
-            'progress' => function (mixed $downloadTotal, mixed $downloaded) use ($maxBytes): void {
-                if (is_numeric($downloaded) && (int) $downloaded > $maxBytes) {
-                    throw new MetadataImportException('The identity provider metadata is too large.');
-                }
-            },
-        ];
-
-        if (filter_var($host, FILTER_VALIDATE_IP) === false) {
-            $port = $this->urls->port($url);
-            $options['curl'] = [
-                CURLOPT_RESOLVE => array_map(
-                    fn (string $address): string => $this->resolveEntry($host, $port, $address),
-                    $addresses,
-                ),
-            ];
-        }
-
         try {
-            return Http::withOptions($options)
-                ->withHeaders(['Accept' => 'application/samlmetadata+xml, application/xml, text/xml'])
-                ->withoutRedirecting()
-                ->get($url);
-        } catch (MetadataImportException $exception) {
-            throw $exception;
-        } catch (Throwable) {
-            throw new MetadataImportException('The identity provider metadata could not be imported.');
+            return $this->http->get(
+                url: $url,
+                headers: ['Accept' => 'application/samlmetadata+xml, application/xml, text/xml'],
+                maxBytes: $this->maxBytes(),
+            );
+        } catch (SsoException $exception) {
+            throw match ($exception->getCode()) {
+                OutboundHttpClient::ERROR_URL_NOT_ALLOWED => new MetadataImportException('The metadata URL is not allowed.', 0, $exception),
+                OutboundHttpClient::ERROR_TOO_LARGE => new MetadataImportException('The identity provider metadata is too large.', 0, $exception),
+                default => new MetadataImportException('The identity provider metadata could not be imported.', 0, $exception),
+            };
         }
-    }
-
-    private function body(Response $response): string
-    {
-        $maxBytes = $this->maxBytes();
-        $length = $response->header('Content-Length');
-
-        if ($length !== '' && ctype_digit($length) && (int) $length > $maxBytes) {
-            throw new MetadataImportException('The identity provider metadata is too large.');
-        }
-
-        $body = $response->body();
-
-        if (strlen($body) > $maxBytes) {
-            throw new MetadataImportException('The identity provider metadata is too large.');
-        }
-
-        return $body;
-    }
-
-    private function resolveRedirect(string $current, string $location): string
-    {
-        $location = trim($location);
-
-        if ($location === '' || preg_match('/[\s\\\\]/', $location) === 1) {
-            throw new MetadataImportException('The metadata URL is not allowed.');
-        }
-
-        if (str_starts_with($location, 'https://') || str_starts_with($location, 'http://')) {
-            return $location;
-        }
-
-        if (str_starts_with($location, '//')) {
-            return 'https:'.$location;
-        }
-
-        $parts = parse_url($current);
-
-        if (! isset($parts['scheme'], $parts['host'])) {
-            throw new MetadataImportException('The metadata URL is not allowed.');
-        }
-
-        $origin = $parts['scheme'].'://'.$parts['host'];
-
-        if (isset($parts['port'])) {
-            $origin .= ':'.$parts['port'];
-        }
-
-        if (str_starts_with($location, '/')) {
-            return $origin.$location;
-        }
-
-        $path = $parts['path'] ?? '/';
-        $directory = str_contains($path, '/') ? substr($path, 0, (int) strrpos($path, '/') + 1) : '/';
-
-        return $origin.$directory.$location;
-    }
-
-    private function resolveEntry(string $host, int $port, string $address): string
-    {
-        if (filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) !== false) {
-            return $host.':'.$port.':['.$address.']';
-        }
-
-        return $host.':'.$port.':'.$address;
     }
 
     private function pem(string $certificate): string

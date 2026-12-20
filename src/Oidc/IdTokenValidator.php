@@ -90,8 +90,7 @@ final class IdTokenValidator
 
         $header = $this->header($token);
         $algorithm = $this->algorithm($header);
-        $kid = $header['kid'] ?? null;
-        $kid = is_string($kid) && $kid !== '' ? $kid : null;
+        $kid = $this->keyId($header);
         $key = $this->select($this->jwks->get($jwksUri), $algorithm, $kid);
 
         if (! $key instanceof JWK) {
@@ -161,18 +160,36 @@ final class IdTokenValidator
     }
 
     /**
+     * @param  array<string, mixed>  $header
+     */
+    private function keyId(array $header): ?string
+    {
+        if (! array_key_exists('kid', $header)) {
+            return null;
+        }
+
+        $kid = $header['kid'];
+
+        if (! is_string($kid) || $kid === '') {
+            throw new InvalidSignature;
+        }
+
+        return $kid;
+    }
+
+    /**
      * @param  list<array<string, mixed>>  $keys
      */
     private function select(array $keys, string $algorithm, ?string $kid): ?JWK
     {
-        if ($kid === null || $keys === []) {
+        if ($keys === []) {
             return null;
         }
 
         $parsed = [];
 
         foreach ($keys as $values) {
-            if (! is_string($values['kty'] ?? null)) {
+            if (! $this->isPublicAsymmetricKey($values)) {
                 continue;
             }
 
@@ -187,11 +204,41 @@ final class IdTokenValidator
             return null;
         }
 
+        $implementation = $this->implementation($algorithm);
+
         try {
-            return (new JWKSet($parsed))->selectKey('sig', $this->implementation($algorithm), ['kid' => $kid]);
+            if ($kid !== null) {
+                return (new JWKSet($parsed))->selectKey('sig', $implementation, ['kid' => $kid]);
+            }
+
+            if (count($keys) !== 1) {
+                return null;
+            }
+
+            return (new JWKSet($parsed))->selectKey('sig', $implementation);
         } catch (Throwable) {
             return null;
         }
+    }
+
+    /**
+     * @param  array<string, mixed>  $values
+     */
+    private function isPublicAsymmetricKey(array $values): bool
+    {
+        $type = $values['kty'] ?? null;
+
+        if (! is_string($type) || $type === '' || $type === 'oct') {
+            return false;
+        }
+
+        foreach (['d', 'p', 'q', 'dp', 'dq', 'qi', 'k'] as $secret) {
+            if (array_key_exists($secret, $values)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

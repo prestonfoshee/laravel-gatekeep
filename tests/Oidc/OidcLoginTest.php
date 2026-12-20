@@ -338,6 +338,59 @@ it('does not redirect to a private authorization endpoint', function () {
     expect($response->headers->get('Location'))->toBeNull();
 });
 
+it('does not redirect to an authorization endpoint whose hostname resolves to a private ip', function () {
+    $connection = oidcConnection();
+    fakeOidc(fn (Request $request) => oidcHttp($request, [
+        'discovery' => array_replace(oidcDiscovery(), [
+            'authorization_endpoint' => 'https://internal.acme.test/authorize',
+        ]),
+    ]), [
+        'idp.acme.test' => ['1.1.1.1'],
+        'internal.acme.test' => ['10.0.0.1'],
+    ]);
+
+    $response = $this->get(route('gatekeep.login', $connection, false));
+
+    $response->assertJsonPath('error_code', 'sso_error');
+    expect($response->headers->get('Location'))->toBeNull();
+});
+
+it('reuses the cached discovery document between oidc redirect and callback', function () {
+    $connection = oidcConnection();
+    $discoveryCalls = 0;
+
+    fakeOidc(function (Request $request) use (&$discoveryCalls) {
+        if (str_ends_with(oidcRequestPath($request), '/.well-known/openid-configuration')) {
+            $discoveryCalls++;
+        }
+
+        return oidcHttp($request);
+    });
+
+    $response = $this->get(route('gatekeep.login', [
+        'connection' => $connection->id,
+        'return_to' => '/account',
+    ], false));
+    $response->assertRedirect();
+    $location = (string) $response->headers->get('Location');
+    $state = queryValue($location, 'state');
+    $nonce = queryValue($location, 'nonce');
+    $token = oidcIdToken(['nonce' => $nonce]);
+
+    fakeOidc(function (Request $request) use ($token, &$discoveryCalls) {
+        if (str_ends_with(oidcRequestPath($request), '/.well-known/openid-configuration')) {
+            $discoveryCalls++;
+        }
+
+        return oidcHttp($request, ['id_token' => $token]);
+    });
+
+    callbackOidc($connection, $state)->assertRedirect('/account');
+
+    expect($discoveryCalls)->toBe(1);
+    $this->assertAuthenticated();
+});
+
 it('rejects a discovery document for a different issuer', function () {
     $connection = oidcConnection();
     fakeOidc(fn (Request $request) => oidcHttp($request, [
