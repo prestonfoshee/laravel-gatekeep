@@ -7,6 +7,7 @@ namespace Gatekeep;
 use Closure;
 use Gatekeep\Http\CsrfExemption;
 use Gatekeep\Models\SsoConnection;
+use Gatekeep\ValueObjects\SsoUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Routing\RouteCollectionInterface;
 use Illuminate\Routing\Router;
@@ -17,6 +18,21 @@ final class Gatekeep
      * @var (Closure(list<string>, Authenticatable, SsoConnection): void)|null
      */
     private ?Closure $groupMapper = null;
+
+    /**
+     * @var (Closure(SsoConnection, SsoUser): ?Authenticatable)|null
+     */
+    private ?Closure $userFinder = null;
+
+    /**
+     * @var (Closure(SsoConnection, SsoUser): Authenticatable)|null
+     */
+    private ?Closure $userCreator = null;
+
+    /**
+     * @var (Closure(Authenticatable, SsoConnection, SsoUser): bool)|null
+     */
+    private ?Closure $userUpdater = null;
 
     private bool $routesRegistered = false;
 
@@ -43,6 +59,70 @@ final class Gatekeep
     public function mapGroupsUsing(Closure $callback): self
     {
         $this->groupMapper = $callback;
+
+        return $this;
+    }
+
+    /**
+     * @param  Closure(SsoConnection, SsoUser): ?Authenticatable  $callback
+     */
+    public function findUserUsing(Closure $callback): self
+    {
+        $this->userFinder = $callback;
+
+        return $this;
+    }
+
+    /**
+     * @param  Closure(SsoConnection, SsoUser): Authenticatable  $callback
+     */
+    public function createUsersUsing(Closure $callback): self
+    {
+        $this->userCreator = $callback;
+
+        return $this;
+    }
+
+    /**
+     * @param  Closure(Authenticatable, SsoConnection, SsoUser): bool  $callback
+     */
+    public function updateUsersUsing(Closure $callback): self
+    {
+        $this->userUpdater = $callback;
+
+        return $this;
+    }
+
+    /**
+     * @return (Closure(SsoConnection, SsoUser): ?Authenticatable)|null
+     */
+    public function userFinder(): ?Closure
+    {
+        return $this->userFinder;
+    }
+
+    /**
+     * @return (Closure(SsoConnection, SsoUser): Authenticatable)|null
+     */
+    public function userCreator(): ?Closure
+    {
+        return $this->userCreator;
+    }
+
+    /**
+     * @return (Closure(Authenticatable, SsoConnection, SsoUser): bool)|null
+     */
+    public function userUpdater(): ?Closure
+    {
+        return $this->userUpdater;
+    }
+
+    public function resetHooks(): self
+    {
+        $this->groupMapper = null;
+        $this->userFinder = null;
+        $this->userCreator = null;
+        $this->userUpdater = null;
 
         return $this;
     }

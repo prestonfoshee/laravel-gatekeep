@@ -153,6 +153,7 @@ function oidcHttp(Request $request, array $options = []): PromiseInterface
         return Http::response($options['userinfo'] ?? [
             'sub' => 'user-1',
             'email' => 'alice@acme.com',
+            'email_verified' => true,
             'given_name' => 'Alice',
             'family_name' => 'Adams',
             'groups' => ['engineering'],

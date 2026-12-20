@@ -13,6 +13,7 @@ use Gatekeep\Tests\Fixtures\User;
 use Gatekeep\Tests\Support\StaticProvisioner;
 use Gatekeep\ValueObjects\SsoUser;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
 
 beforeEach(function () {
     config()->set('gatekeep.user_model', User::class);
@@ -29,8 +30,9 @@ it('creates a user and identity on the first login', function () {
 
     expect($account)->toBeInstanceOf(User::class)
         ->and($account->email)->toBe('alice@acme.com')
-        ->and($account->first_name)->toBe('Alice')
-        ->and($account->last_name)->toBe('Adams')
+        ->and($account->name)->toBe('Alice Adams')
+        ->and($account->email_verified_at)->not->toBeNull()
+        ->and(Hash::isHashed($account->password))->toBeTrue()
         ->and(User::query()->count())->toBe(1)
         ->and(SsoIdentity::query()->count())->toBe(1)
         ->and($account->ssoIdentities()->count())->toBe(1)
@@ -44,7 +46,7 @@ it('creates a user and identity on the first login', function () {
     Event::assertNotDispatched(SsoUserUpdated::class);
 });
 
-it('updates names on the second login and keeps the same identity', function () {
+it('updates the display name on the second login and keeps the same identity', function () {
     Event::fake([SsoUserProvisioned::class, SsoUserUpdated::class]);
     $connection = ssoConnection();
     $provisioner = provisioner();
@@ -53,8 +55,7 @@ it('updates names on the second login and keeps the same identity', function () 
     $second = $provisioner->provision($connection, ssoUser(firstName: 'Alicia', lastName: 'Adamson'));
 
     expect($second->is($first))->toBeTrue()
-        ->and($second->fresh()?->first_name)->toBe('Alicia')
-        ->and($second->fresh()?->last_name)->toBe('Adamson')
+        ->and($second->fresh()?->name)->toBe('Alicia Adamson')
         ->and(User::query()->count())->toBe(1)
         ->and(SsoIdentity::query()->count())->toBe(1);
 
@@ -64,26 +65,26 @@ it('updates names on the second login and keeps the same identity', function () 
 
 it('links an existing user only when the email domain belongs to the connection', function () {
     $connection = ssoConnection();
-    $existing = User::query()->create(['email' => 'alice@acme.com', 'first_name' => 'Old']);
+    $existing = User::query()->create(['email' => 'alice@acme.com', 'name' => 'Old Name']);
 
-    $account = provisioner()->provision($connection, ssoUser(firstName: 'Alice'));
+    $account = provisioner()->provision($connection, ssoUser(firstName: 'Alice', lastName: 'Adams'));
 
     expect($account->is($existing))->toBeTrue()
         ->and(User::query()->count())->toBe(1)
         ->and($existing->fresh()?->ssoIdentities()->where('subject', 'subject-1')->exists())->toBeTrue()
-        ->and($existing->fresh()?->first_name)->toBe('Alice');
+        ->and($existing->fresh()?->name)->toBe('Alice Adams');
 });
 
-it('does not link a user from a foreign domain', function () {
+it('refuses to link or jit-create a user from a foreign domain', function () {
     $connection = ssoConnection();
-    $foreign = User::query()->create(['email' => 'eve@evil.test', 'first_name' => 'Eve']);
+    $foreign = User::query()->create(['email' => 'eve@evil.test', 'name' => 'Eve']);
 
-    $account = provisioner()->provision($connection, ssoUser(email: 'eve@evil.test'));
+    expect(fn () => provisioner()->provision($connection, ssoUser(email: 'eve@evil.test')))
+        ->toThrow(ProvisioningDenied::class);
 
-    expect($account->is($foreign))->toBeFalse()
-        ->and($foreign->fresh()?->ssoIdentities()->exists())->toBeFalse()
-        ->and(User::query()->count())->toBe(2)
-        ->and(SsoIdentity::query()->where('subject', 'subject-1')->first()?->user?->is($account))->toBeTrue();
+    expect($foreign->fresh()?->ssoIdentities()->exists())->toBeFalse()
+        ->and(User::query()->count())->toBe(1)
+        ->and(SsoIdentity::query()->count())->toBe(0);
 });
 
 it('denies an unknown user when jit is off', function () {
@@ -106,12 +107,12 @@ it('lets the connection provisioning json override the global flags', function (
             'update_on_login' => true,
         ],
     ]);
-    $existing = User::query()->create(['email' => 'alice@acme.com', 'first_name' => 'Old']);
+    $existing = User::query()->create(['email' => 'alice@acme.com', 'name' => 'Old Name']);
 
-    $account = provisioner()->provision($connection, ssoUser(firstName: 'Alice'));
+    $account = provisioner()->provision($connection, ssoUser(firstName: 'Alice', lastName: null));
 
     expect($account->is($existing))->toBeTrue()
-        ->and($existing->fresh()?->first_name)->toBe('Alice');
+        ->and($existing->fresh()?->name)->toBe('Alice');
 
     $blocked = ssoConnection([
         'tenant_key' => 'blocked',
@@ -129,7 +130,7 @@ it('refuses to create a user outside the connection allowed domains', function (
         'domains' => ['acme.com', 'extra.test'],
         'provisioning' => ['allowed_domains' => ['acme.com']],
     ]);
-    $existing = User::query()->create(['email' => 'bob@extra.test']);
+    $existing = User::query()->create(['email' => 'bob@extra.test', 'name' => 'Bob']);
 
     expect(fn () => provisioner()->provision($connection, ssoUser(email: 'bob@extra.test')))
         ->toThrow(ProvisioningDenied::class);
@@ -160,8 +161,7 @@ it('leaves an existing user unchanged when updates are disabled', function () {
     $second = $provisioner->provision($connection, ssoUser(firstName: 'Alicia', lastName: 'Adamson'));
 
     expect($second->is($first))->toBeTrue()
-        ->and($second->fresh()?->first_name)->toBe('Alice')
-        ->and($second->fresh()?->last_name)->toBe('Adams');
+        ->and($second->fresh()?->name)->toBe('Alice Adams');
 });
 
 it('skips the update event when the assertion has no names', function () {
@@ -223,6 +223,7 @@ function ssoUser(
     ?string $firstName = 'Alice',
     ?string $lastName = 'Adams',
     array $groups = [],
+    ?bool $emailVerified = null,
 ): SsoUser {
     return new SsoUser(
         id: $id,
@@ -231,6 +232,7 @@ function ssoUser(
         lastName: $lastName,
         groups: $groups,
         raw: ['secret' => 'RAW-ASSERTION-SECRET'],
+        emailVerified: $emailVerified,
     );
 }
 

@@ -75,7 +75,6 @@ it('holds login intent, mapped attributes, and the sso user', function () {
         firstName: 'Alice',
         lastName: 'Adams',
         groups: ['employees'],
-        attributes: ['department' => 'Security'],
     );
     $user = new SsoUser(
         id: 'name-id-1',
@@ -84,15 +83,28 @@ it('holds login intent, mapped attributes, and the sso user', function () {
         lastName: 'Adams',
         groups: ['employees'],
         raw: ['mail' => 'alice@acme.com'],
+        emailVerified: true,
+    );
+    $samlUser = new SsoUser(
+        id: 'name-id-2',
+        email: 'bob@acme.com',
+        firstName: 'Bob',
+        lastName: null,
+        groups: [],
+        raw: [],
     );
 
     expect($intent->returnTo)->toBe('/dashboard')
         ->and($intent->relayState)->toBe('/relay')
         ->and($intent->forceAuthn)->toBeTrue()
         ->and($mapped->email)->toBe('alice@acme.com')
+        ->and($mapped->firstName)->toBe('Alice')
+        ->and($mapped->lastName)->toBe('Adams')
         ->and($mapped->groups)->toBe(['employees'])
-        ->and($mapped->attributes)->toBe(['department' => 'Security'])
+        ->and(property_exists($mapped, 'attributes'))->toBeFalse()
         ->and($user->id)->toBe('name-id-1')
         ->and($user->raw)->toBe(['mail' => 'alice@acme.com'])
+        ->and($user->emailVerified)->toBeTrue()
+        ->and($samlUser->emailVerified)->toBeNull()
         ->and((new LoginIntent)->forceAuthn)->toBeFalse();
 });

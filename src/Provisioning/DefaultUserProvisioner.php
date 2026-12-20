@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Gatekeep\Provisioning;
 
 use Gatekeep\Contracts\UserProvisioner;
+use Gatekeep\Enums\Protocol;
 use Gatekeep\Events\SsoUserProvisioned;
 use Gatekeep\Events\SsoUserUpdated;
 use Gatekeep\Exceptions\ProvisioningDenied;
@@ -15,8 +16,11 @@ use Gatekeep\Support\DomainNormalizer;
 use Gatekeep\ValueObjects\SsoUser;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 use InvalidArgumentException;
 
 final class DefaultUserProvisioner implements UserProvisioner
@@ -25,45 +29,93 @@ final class DefaultUserProvisioner implements UserProvisioner
 
     public function provision(SsoConnection $connection, SsoUser $user): Authenticatable
     {
-        $identity = SsoIdentity::query()
-            ->where('sso_connection_id', $connection->id)
-            ->where('subject', $user->id)
-            ->first();
+        $identity = $this->findIdentity($connection, $user->id);
 
         if ($identity !== null) {
-            $account = $identity->user;
-
-            if (! $account instanceof Model || ! $account instanceof Authenticatable) {
-                throw new ProvisioningDenied;
-            }
-
-            $this->touch($identity);
-            $this->updateExisting($connection, $user, $account);
-            $this->gatekeep->applyGroupMapping($user->groups, $account, $connection);
-
-            return $account;
+            return $this->loginExistingIdentity($connection, $user, $identity);
         }
 
-        $linked = $this->findLinkableUser($connection, $user->email);
-
-        if ($linked !== null) {
-            $this->link($connection, $user->id, $linked);
-            $this->updateExisting($connection, $user, $linked);
-            $this->gatekeep->applyGroupMapping($user->groups, $linked, $connection);
-
-            return $linked;
-        }
-
-        if (! $this->mayCreate($connection, $user->email)) {
+        if (! $this->emailDomainAllowed($connection, $user->email)) {
             throw new ProvisioningDenied;
         }
 
-        $created = $this->create($user);
-        $this->link($connection, $user->id, $created);
+        $existing = $this->findExistingUser($connection, $user);
+
+        if ($existing !== null) {
+            if (! $this->isEmailVerified($connection, $user)) {
+                throw new ProvisioningDenied;
+            }
+
+            try {
+                SsoIdentity::query()->getConnection()->transaction(function () use ($connection, $user, $existing): void {
+                    $this->link($connection, $user->id, $existing);
+                });
+            } catch (UniqueConstraintViolationException) {
+                return $this->recoverFromUniqueViolation($connection, $user);
+            }
+
+            $this->updateExisting($connection, $user, $existing);
+            $this->gatekeep->applyGroupMapping($user->groups, $existing, $connection);
+
+            return $existing;
+        }
+
+        if (! $this->flag($connection, 'jit', 'gatekeep.provisioning.jit')) {
+            throw new ProvisioningDenied;
+        }
+
+        try {
+            $created = SsoIdentity::query()->getConnection()->transaction(function () use ($connection, $user): Model&Authenticatable {
+                $account = $this->create($connection, $user);
+                $this->link($connection, $user->id, $account);
+
+                return $account;
+            });
+        } catch (UniqueConstraintViolationException) {
+            return $this->recoverFromUniqueViolation($connection, $user);
+        }
+
         Event::dispatch(new SsoUserProvisioned($connection->id, $user->id));
         $this->gatekeep->applyGroupMapping($user->groups, $created, $connection);
 
         return $created;
+    }
+
+    private function findIdentity(SsoConnection $connection, string $subject): ?SsoIdentity
+    {
+        return SsoIdentity::query()
+            ->where('sso_connection_id', $connection->id)
+            ->where('subject', $subject)
+            ->first();
+    }
+
+    private function loginExistingIdentity(
+        SsoConnection $connection,
+        SsoUser $user,
+        SsoIdentity $identity,
+    ): Model&Authenticatable {
+        $account = $identity->user;
+
+        if (! $account instanceof Model || ! $account instanceof Authenticatable) {
+            throw new ProvisioningDenied;
+        }
+
+        $this->touch($identity);
+        $this->updateExisting($connection, $user, $account);
+        $this->gatekeep->applyGroupMapping($user->groups, $account, $connection);
+
+        return $account;
+    }
+
+    private function recoverFromUniqueViolation(SsoConnection $connection, SsoUser $user): Model&Authenticatable
+    {
+        $existing = $this->findIdentity($connection, $user->id);
+
+        if ($existing === null) {
+            throw new ProvisioningDenied;
+        }
+
+        return $this->loginExistingIdentity($connection, $user, $existing);
     }
 
     private function updateExisting(SsoConnection $connection, SsoUser $user, Model&Authenticatable $account): void
@@ -72,20 +124,39 @@ final class DefaultUserProvisioner implements UserProvisioner
             return;
         }
 
-        if (! $this->writeNames($account, $user)) {
+        $updater = $this->gatekeep->userUpdater();
+        $updated = $updater !== null
+            ? $updater($account, $connection, $user)
+            : $this->writeDefaultName($account, $user);
+
+        if (! $updated) {
             return;
         }
 
         Event::dispatch(new SsoUserUpdated($connection->id, $user->id));
     }
 
-    private function findLinkableUser(SsoConnection $connection, string $email): (Model&Authenticatable)|null
+    private function findExistingUser(SsoConnection $connection, SsoUser $user): (Model&Authenticatable)|null
     {
-        if (! $this->emailMayLink($connection, $email)) {
-            return null;
+        $finder = $this->gatekeep->userFinder();
+
+        if ($finder !== null) {
+            $account = $finder($connection, $user);
+
+            if ($account === null) {
+                return null;
+            }
+
+            if (! $account instanceof Model) {
+                throw new ProvisioningDenied;
+            }
+
+            return $account;
         }
 
-        $account = $this->userClass()::query()->where('email', $email)->first();
+        $query = $this->userClass()::query();
+        $account = (clone $query)->where('email', $user->email)->first()
+            ?? $query->whereRaw('LOWER(email) = ?', [Str::lower($user->email)])->first();
 
         if (! $account instanceof Authenticatable) {
             return null;
@@ -94,17 +165,39 @@ final class DefaultUserProvisioner implements UserProvisioner
         return $account;
     }
 
-    private function create(SsoUser $user): Model&Authenticatable
+    private function create(SsoConnection $connection, SsoUser $user): Model&Authenticatable
     {
-        $account = $this->userClass()::query()->create([
-            'email' => $user->email,
-            'first_name' => $user->firstName,
-            'last_name' => $user->lastName,
-        ]);
+        $creator = $this->gatekeep->userCreator();
+
+        if ($creator !== null) {
+            $account = $creator($connection, $user);
+
+            if (! $account instanceof Model) {
+                throw new ProvisioningDenied;
+            }
+
+            return $account;
+        }
+
+        $class = $this->userClass();
+        $account = new $class;
 
         if (! $account instanceof Authenticatable) {
             throw new ProvisioningDenied;
         }
+
+        $attributes = [
+            'name' => $this->nameForCreation($user),
+            'email' => $user->email,
+            'password' => Hash::make(Str::random(64)),
+        ];
+
+        if ($this->isEmailVerified($connection, $user)) {
+            $attributes['email_verified_at'] = Carbon::now();
+        }
+
+        $account->forceFill($attributes);
+        $account->save();
 
         return $account;
     }
@@ -132,29 +225,50 @@ final class DefaultUserProvisioner implements UserProvisioner
         $identity->save();
     }
 
-    private function writeNames(Model $account, SsoUser $user): bool
+    private function writeDefaultName(Model $account, SsoUser $user): bool
     {
-        $changes = [];
+        $name = $this->assembledName($user);
 
-        if ($user->firstName !== null) {
-            $changes['first_name'] = $user->firstName;
-        }
-
-        if ($user->lastName !== null) {
-            $changes['last_name'] = $user->lastName;
-        }
-
-        if ($changes === []) {
+        if ($name === null || $account->getAttribute('name') === $name) {
             return false;
         }
 
-        $account->forceFill($changes);
+        $account->forceFill(['name' => $name]);
         $account->save();
 
         return true;
     }
 
-    private function emailMayLink(SsoConnection $connection, string $email): bool
+    private function assembledName(SsoUser $user): ?string
+    {
+        $parts = array_filter([
+            $user->firstName !== null ? trim($user->firstName) : '',
+            $user->lastName !== null ? trim($user->lastName) : '',
+        ], static fn (string $part): bool => $part !== '');
+
+        return $parts === [] ? null : Str::substr(implode(' ', $parts), 0, 255);
+    }
+
+    private function nameForCreation(SsoUser $user): string
+    {
+        $name = $this->assembledName($user);
+
+        if ($name !== null) {
+            return $name;
+        }
+
+        $localPart = trim(Str::before($user->email, '@'));
+        $fallback = $localPart !== '' ? $localPart : $user->email;
+
+        return Str::substr($fallback, 0, 255);
+    }
+
+    private function isEmailVerified(SsoConnection $connection, SsoUser $user): bool
+    {
+        return $connection->protocol === Protocol::Saml || $user->emailVerified === true;
+    }
+
+    private function emailDomainAllowed(SsoConnection $connection, string $email): bool
     {
         $domain = DomainNormalizer::fromEmail($email);
 
@@ -167,23 +281,6 @@ final class DefaultUserProvisioner implements UserProvisioner
         return $allowed === null || in_array($domain, $allowed, true);
     }
 
-    private function mayCreate(SsoConnection $connection, string $email): bool
-    {
-        if (! $this->flag($connection, 'jit', 'gatekeep.provisioning.jit')) {
-            return false;
-        }
-
-        $allowed = $this->allowedDomains($connection);
-
-        if ($allowed === null) {
-            return true;
-        }
-
-        $domain = DomainNormalizer::fromEmail($email);
-
-        return $domain !== null && in_array($domain, $allowed, true);
-    }
-
     /**
      * @return list<string>|null
      */
@@ -191,7 +288,7 @@ final class DefaultUserProvisioner implements UserProvisioner
     {
         $provisioning = $connection->provisioning;
 
-        if (! is_array($provisioning) || ! array_key_exists('allowed_domains', $provisioning)) {
+        if (! is_array($provisioning) || ! array_key_exists('allowed_domains', $provisioning) || $provisioning['allowed_domains'] === null) {
             return null;
         }
 
@@ -199,6 +296,10 @@ final class DefaultUserProvisioner implements UserProvisioner
 
         if (! is_array($domains)) {
             return [];
+        }
+
+        if ($domains === []) {
+            return null;
         }
 
         try {

@@ -26,12 +26,7 @@ it('maps the generic preset used by the saml fixtures', function () {
         ->and($mapped->firstName)->toBe('Alice')
         ->and($mapped->lastName)->toBe('Adams')
         ->and($mapped->groups)->toBe(['employees', 'admins'])
-        ->and($mapped->attributes)->toBe([
-            'email' => 'alice@acme.com',
-            'first_name' => 'Alice',
-            'last_name' => 'Adams',
-            'groups' => ['employees', 'admins'],
-        ]);
+        ->and(property_exists($mapped, 'attributes'))->toBeFalse();
 });
 
 it('maps the okta preset', function () {
