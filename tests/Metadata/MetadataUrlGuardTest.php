@@ -31,3 +31,25 @@ it('rejects a resolved address that is not an ip', function () {
     expect(fn () => $guard->addresses('https://idp.example/metadata'))
         ->toThrow(MetadataImportException::class);
 });
+
+it('delegates expanded non-public cidrs, curl resolve pinning, redirects, and private-host allowlist', function () {
+    $guard = new MetadataUrlGuard(new StaticHostResolver([
+        'cgnat.example.test' => ['100.100.100.200'],
+        'nat64.example.test' => ['64:ff9b::169.254.169.254'],
+        'keycloak.test' => ['127.0.0.1'],
+    ]));
+
+    expect(fn () => $guard->curlResolve('https://cgnat.example.test/metadata'))
+        ->toThrow(MetadataImportException::class, 'The metadata URL is not allowed.');
+    expect(fn () => $guard->assertFetchable('https://nat64.example.test/metadata'))
+        ->toThrow(MetadataImportException::class, 'The metadata URL is not allowed.');
+    expect(fn () => $guard->resolveRedirect('https://keycloak.test/a', ''))
+        ->toThrow(MetadataImportException::class, 'The metadata URL is not allowed.');
+
+    config()->set('gatekeep.outbound.allowed_private_hosts', ['keycloak.test']);
+
+    expect($guard->curlResolve('https://keycloak.test:8443/metadata'))
+        ->toBe(['keycloak.test:8443:127.0.0.1'])
+        ->and($guard->resolveRedirect('https://keycloak.test:8443/a/b', '/c'))
+        ->toBe('https://keycloak.test:8443/c');
+});

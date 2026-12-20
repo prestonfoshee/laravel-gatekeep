@@ -22,6 +22,8 @@ class AppServiceProvider extends ServiceProvider
     {
         Vite::prefetch(concurrency: 3);
 
+        config(['gatekeep.outbound.allowed_private_hosts' => ['keycloak.test']]);
+
         $this->app->booted(function (): void {
             $configured = config('inertia.pages.paths', []);
             $paths = is_array($configured) ? $configured : [];

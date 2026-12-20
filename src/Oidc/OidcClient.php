@@ -7,24 +7,40 @@ namespace Gatekeep\Oidc;
 use Gatekeep\Exceptions\InvalidSignature;
 use Gatekeep\Exceptions\IssuerMismatch;
 use Gatekeep\Exceptions\SsoException;
-use Illuminate\Http\Client\PendingRequest;
-use Illuminate\Http\Client\Response;
-use Illuminate\Support\Facades\Http;
+use Gatekeep\Support\OutboundHttpClient;
+use Gatekeep\Support\OutboundUrlGuard;
+use Illuminate\Support\Facades\Cache;
 use JsonException;
 use SensitiveParameter;
-use Throwable;
 
 /**
- * Discovery, token, userinfo, and JWKS calls. Every request goes through Laravel's HTTP client.
+ * Discovery, token, userinfo, and JWKS calls. Every request goes through OutboundHttpClient
+ * with OutboundUrlGuard SSRF protection, CURLOPT_RESOLVE IP pinning, and explicit redirect policies.
  */
 final class OidcClient
 {
     private const MAX_BYTES = 262144;
 
-    public function discover(string $issuer): DiscoveryDocument
+    public function __construct(
+        private readonly OutboundUrlGuard $urls,
+        private readonly OutboundHttpClient $http,
+    ) {}
+
+    public function discover(string $issuer, bool $fresh = false): DiscoveryDocument
     {
         $issuer = rtrim(trim($issuer), '/');
-        $this->assertPublicHttps($issuer);
+        $this->assertIssuerUrl($issuer);
+
+        $ttl = $this->discoveryCacheSeconds();
+
+        if (! $fresh && $ttl > 0) {
+            $cached = $this->discoveryFromCache(Cache::get($this->discoveryCacheKey($issuer)), $issuer);
+
+            if ($cached instanceof DiscoveryDocument) {
+                return $cached;
+            }
+        }
+
         $document = $this->getJson($issuer.'/.well-known/openid-configuration');
         $discovered = $document['issuer'] ?? null;
 
@@ -39,16 +55,29 @@ final class OidcClient
         }
 
         if (is_string($userinfo)) {
-            $this->assertPublicHttps($userinfo);
+            $this->assertAllowedUrl($userinfo);
         }
 
-        return new DiscoveryDocument(
+        $resolved = new DiscoveryDocument(
             issuer: $discovered,
             authorizationEndpoint: $this->endpoint($document, 'authorization_endpoint'),
             tokenEndpoint: $this->endpoint($document, 'token_endpoint'),
             jwksUri: $this->endpoint($document, 'jwks_uri'),
             userinfoEndpoint: $userinfo,
         );
+
+        if ($ttl > 0) {
+            Cache::put($this->discoveryCacheKey($issuer), [
+                'issuer' => $resolved->issuer,
+                'authorization_endpoint' => $resolved->authorizationEndpoint,
+                'token_endpoint' => $resolved->tokenEndpoint,
+                'jwks_uri' => $resolved->jwksUri,
+                'userinfo_endpoint' => $resolved->userinfoEndpoint,
+                'private_hosts' => $this->allowlistedHostsFor($resolved),
+            ], $ttl);
+        }
+
+        return $resolved;
     }
 
     /**
@@ -62,7 +91,6 @@ final class OidcClient
         string $redirectUri,
         #[SensitiveParameter] ?string $codeVerifier,
     ): array {
-        $this->assertPublicHttps($tokenEndpoint);
         $body = [
             'grant_type' => 'authorization_code',
             'code' => $code,
@@ -75,13 +103,15 @@ final class OidcClient
             $body['code_verifier'] = $codeVerifier;
         }
 
-        try {
-            $response = $this->pending()->asForm()->post($tokenEndpoint, $body);
-        } catch (Throwable) {
-            throw new SsoException('The OpenID provider could not be reached.');
-        }
+        $payload = $this->decodeObject($this->execute(
+            fn (): string => $this->http->postForm(
+                url: $tokenEndpoint,
+                data: $body,
+                headers: ['Accept' => 'application/json'],
+                maxBytes: self::MAX_BYTES,
+            ),
+        ));
 
-        $payload = $this->object($response);
         $idToken = $payload['id_token'] ?? null;
         $accessToken = $payload['access_token'] ?? null;
 
@@ -100,15 +130,15 @@ final class OidcClient
      */
     public function userinfo(string $endpoint, #[SensitiveParameter] string $accessToken): array
     {
-        $this->assertPublicHttps($endpoint);
-
-        try {
-            $response = $this->pending()->withToken($accessToken)->get($endpoint);
-        } catch (Throwable) {
-            throw new SsoException('The OpenID provider could not be reached.');
-        }
-
-        return $this->object($response);
+        return $this->decodeObject($this->execute(
+            fn (): string => $this->http->get(
+                url: $endpoint,
+                headers: ['Accept' => 'application/json'],
+                bearerToken: $accessToken,
+                maxBytes: self::MAX_BYTES,
+                sameOriginRedirectsOnly: true,
+            ),
+        ));
     }
 
     /**
@@ -118,7 +148,6 @@ final class OidcClient
      */
     public function jwks(string $uri): array
     {
-        $this->assertPublicHttps($uri);
         $keys = $this->getJson($uri)['keys'] ?? null;
 
         if (! is_array($keys)) {
@@ -153,7 +182,7 @@ final class OidcClient
             throw new SsoException('The OpenID provider response is invalid.');
         }
 
-        $this->assertPublicHttps($value);
+        $this->assertAllowedUrl($value);
 
         return $value;
     }
@@ -163,32 +192,36 @@ final class OidcClient
      */
     private function getJson(string $url): array
     {
-        $this->assertPublicHttps($url);
+        return $this->decodeObject($this->execute(
+            fn (): string => $this->http->get(
+                url: $url,
+                headers: ['Accept' => 'application/json'],
+                maxBytes: self::MAX_BYTES,
+            ),
+        ));
+    }
 
+    /**
+     * @param  callable(): string  $request
+     */
+    private function execute(callable $request): string
+    {
         try {
-            $response = $this->pending()->get($url);
-        } catch (Throwable) {
-            throw new SsoException('The OpenID provider could not be reached.');
+            return $request();
+        } catch (SsoException $exception) {
+            throw match ($exception->getCode()) {
+                OutboundHttpClient::ERROR_URL_NOT_ALLOWED => new SsoException('The OpenID provider URL is not allowed.', 0, $exception),
+                OutboundHttpClient::ERROR_TOO_LARGE => new SsoException('The OpenID provider response is too large.', 0, $exception),
+                default => new SsoException('The OpenID provider could not be reached.', 0, $exception),
+            };
         }
-
-        return $this->object($response);
     }
 
     /**
      * @return array<string, mixed>
      */
-    private function object(Response $response): array
+    private function decodeObject(string $body): array
     {
-        if (! $response->successful()) {
-            throw new SsoException('The OpenID provider could not be reached.');
-        }
-
-        $body = $response->body();
-
-        if (strlen($body) > self::MAX_BYTES) {
-            throw new SsoException('The OpenID provider response is too large.');
-        }
-
         try {
             $decoded = json_decode($body, true, 32, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
@@ -241,51 +274,119 @@ final class OidcClient
         return $normalized;
     }
 
-    private function pending(): PendingRequest
+    private function assertIssuerUrl(string $url): void
     {
-        return Http::withOptions([
-            'timeout' => 10,
-            'connect_timeout' => 5,
-        ])->acceptJson()->withoutRedirecting();
+        try {
+            $this->urls->host($url);
+        } catch (SsoException $exception) {
+            throw new SsoException('The OpenID provider URL is not allowed.', 0, $exception);
+        }
     }
 
-    private function assertPublicHttps(string $url): void
+    private function assertAllowedUrl(string $url): void
     {
-        if (preg_match('/[\s\\\\]/', $url) === 1) {
-            throw new SsoException('The OpenID provider URL is not allowed.');
+        try {
+            $this->urls->assertAllowed($url);
+        } catch (SsoException $exception) {
+            throw new SsoException('The OpenID provider URL is not allowed.', 0, $exception);
         }
+    }
 
-        $parts = parse_url($url);
+    /**
+     * @return list<string>
+     */
+    private function allowlistedHostsFor(DiscoveryDocument $document): array
+    {
+        $urls = array_filter([
+            $document->issuer,
+            $document->authorizationEndpoint,
+            $document->tokenEndpoint,
+            $document->jwksUri,
+            $document->userinfoEndpoint,
+        ], is_string(...));
 
-        if (! is_array($parts)) {
-            throw new SsoException('The OpenID provider URL is not allowed.');
-        }
+        $allowlisted = [];
 
-        $scheme = $parts['scheme'] ?? null;
-        $host = $parts['host'] ?? null;
+        foreach ($urls as $url) {
+            $host = $this->urls->host($url);
 
-        if ($scheme !== 'https' || ! is_string($host) || $host === '' || isset($parts['user']) || isset($parts['pass']) || isset($parts['fragment'])) {
-            throw new SsoException('The OpenID provider URL is not allowed.');
-        }
-
-        $host = strtolower(trim($host, '[]'));
-
-        if (in_array($host, ['localhost', 'localhost.localdomain', 'metadata.google.internal'], true)) {
-            throw new SsoException('The OpenID provider URL is not allowed.');
-        }
-
-        if (filter_var($host, FILTER_VALIDATE_IP) !== false) {
-            $public = filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
-
-            if ($public === false) {
-                throw new SsoException('The OpenID provider URL is not allowed.');
+            if ($this->urls->isAllowedPrivateHost($host) && ! in_array($host, $allowlisted, true)) {
+                $allowlisted[] = $host;
             }
-
-            return;
         }
 
-        if (preg_match('/[a-z]/', $host) !== 1) {
-            throw new SsoException('The OpenID provider URL is not allowed.');
+        return $allowlisted;
+    }
+
+    private function discoveryCacheKey(string $issuer): string
+    {
+        return 'gatekeep.oidc.discovery.'.hash('sha256', $issuer);
+    }
+
+    private function discoveryCacheSeconds(): int
+    {
+        $value = config('gatekeep.oidc.discovery_cache_seconds', 3600);
+        $seconds = is_numeric($value) ? (int) $value : 3600;
+
+        return max(0, $seconds);
+    }
+
+    private function discoveryFromCache(mixed $cached, string $expectedIssuer): ?DiscoveryDocument
+    {
+        if (! is_array($cached)) {
+            return null;
         }
+
+        $issuer = $cached['issuer'] ?? null;
+        $authorization = $cached['authorization_endpoint'] ?? null;
+        $token = $cached['token_endpoint'] ?? null;
+        $jwks = $cached['jwks_uri'] ?? null;
+        $userinfo = $cached['userinfo_endpoint'] ?? null;
+        $privateHosts = $cached['private_hosts'] ?? [];
+
+        if (
+            ! is_string($issuer) || $issuer === ''
+            || ! is_string($authorization) || $authorization === ''
+            || ! is_string($token) || $token === ''
+            || ! is_string($jwks) || $jwks === ''
+            || ! is_array($privateHosts)
+        ) {
+            return null;
+        }
+
+        if ($userinfo !== null && (! is_string($userinfo) || $userinfo === '')) {
+            return null;
+        }
+
+        if (! hash_equals($expectedIssuer, rtrim($issuer, '/'))) {
+            return null;
+        }
+
+        foreach ($privateHosts as $host) {
+            if (! is_string($host) || ! $this->urls->isAllowedPrivateHost($host)) {
+                return null;
+            }
+        }
+
+        try {
+            $this->urls->host($issuer);
+            $this->urls->host($authorization);
+            $this->urls->host($token);
+            $this->urls->host($jwks);
+
+            if ($userinfo !== null) {
+                $this->urls->host($userinfo);
+            }
+        } catch (SsoException) {
+            return null;
+        }
+
+        return new DiscoveryDocument(
+            issuer: $issuer,
+            authorizationEndpoint: $authorization,
+            tokenEndpoint: $token,
+            jwksUri: $jwks,
+            userinfoEndpoint: $userinfo,
+        );
     }
 }

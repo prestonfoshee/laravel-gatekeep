@@ -129,6 +129,9 @@ it('reports an unreadable saml certificate without echoing it', function () {
 it('tests an oidc connection with discovery and does not echo the provider body', function () {
     actAsAdmin();
     $connection = oidcConnection(['tenant_key' => 'acme', 'domains' => ['acme.com']]);
+    app()->instance(HostResolver::class, new StaticHostResolver([
+        'idp.acme.test' => ['1.1.1.1'],
+    ]));
     Http::swap(new Factory);
     Http::fake([
         'https://idp.acme.test/.well-known/openid-configuration' => Http::response(oidcDiscovery()),
@@ -144,6 +147,9 @@ it('tests an oidc connection with discovery and does not echo the provider body'
 it('hides the provider body when oidc discovery fails', function () {
     actAsAdmin();
     $connection = oidcConnection(['tenant_key' => 'acme', 'domains' => ['acme.com']]);
+    app()->instance(HostResolver::class, new StaticHostResolver([
+        'idp.acme.test' => ['1.1.1.1'],
+    ]));
     Http::swap(new Factory);
     Http::fake([
         'https://idp.acme.test/.well-known/openid-configuration' => Http::response('secret-body-marker', 500),

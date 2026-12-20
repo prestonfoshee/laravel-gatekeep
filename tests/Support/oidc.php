@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Gatekeep\Contracts\HostResolver;
 use Gatekeep\Enums\Protocol;
 use Gatekeep\Models\SsoConnection;
+use Gatekeep\Tests\Support\StaticHostResolver;
 use GuzzleHttp\Promise\PromiseInterface;
 use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
@@ -193,8 +195,14 @@ function oidcBase64Url(string $value): string
     return rtrim(strtr(base64_encode($value), '+/', '-_'), '=');
 }
 
-function fakeOidc(callable $callback): void
+/**
+ * @param  array<string, list<string>>|null  $hosts
+ */
+function fakeOidc(callable $callback, ?array $hosts = null): void
 {
+    app()->instance(HostResolver::class, new StaticHostResolver($hosts ?? [
+        'idp.acme.test' => ['1.1.1.1'],
+    ]));
     Http::swap(new Factory);
     Http::preventStrayRequests();
     Http::fake($callback);

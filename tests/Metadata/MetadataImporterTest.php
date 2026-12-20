@@ -161,6 +161,11 @@ it('rejects metadata urls that are not public https addresses', function (string
     'localhost' => 'https://localhost/metadata',
     'decimal loopback' => 'https://2130706433/latest',
     'short ip' => 'https://127.1/metadata',
+    'cgnat' => 'https://100.100.100.200/metadata',
+    'nat64' => 'https://[64:ff9b::169.254.169.254]/metadata',
+    'ipv4 translated' => 'https://[::ffff:0:127.0.0.1]/metadata',
+    'ipv6 multicast' => 'https://[ff02::1]/metadata',
+    'ipv6 deprecated site-local' => 'https://[fec0::1]/metadata',
 ]);
 
 it('allows public addresses without fetching them', function (string $url) {
@@ -296,6 +301,45 @@ it('does not fire the certificate event when the certificate set is unchanged', 
     Event::assertDispatched(IdpCertificateChanged::class, 1);
     Event::assertDispatched(IdpMetadataRefreshed::class, 2);
 });
+
+it('pins resolved ips via CURLOPT_RESOLVE and honors allowed_private_hosts on metadata fetch', function () {
+    config()->set('gatekeep.outbound.allowed_private_hosts', ['keycloak.test']);
+    fakeMetadataHosts(['keycloak.test' => ['127.0.0.1']]);
+    $seenCurl = null;
+
+    Http::fake(function ($request, array $options) use (&$seenCurl) {
+        $seenCurl = $options['curl'] ?? null;
+
+        return Http::response(fixtureXml('entra-metadata.xml'));
+    });
+
+    $connection = metadataConnection();
+    app(MetadataImporter::class)->importFromUrl($connection, 'https://keycloak.test:8443/realms/demo/protocol/saml/descriptor');
+
+    expect($seenCurl)->toBe([
+        CURLOPT_RESOLVE => ['keycloak.test:8443:127.0.0.1'],
+    ])->and($connection->fresh()->config['idp_entity_id'])
+        ->toBe('https://sts.windows.net/11111111-2222-3333-4444-555555555555/');
+});
+
+it('does not follow non-redirect 3xx responses when importing metadata', function (int $status) {
+    fakeMetadataHosts([
+        'metadata.example.test' => ['1.1.1.1'],
+        'cdn.example.test' => ['8.8.8.8'],
+    ]);
+    Http::fake([
+        'https://metadata.example.test/saml' => Http::response('', $status, ['Location' => 'https://cdn.example.test/metadata']),
+        'https://cdn.example.test/*' => Http::response(fixtureXml('entra-metadata.xml')),
+    ]);
+
+    expect(fn () => app(MetadataImporter::class)->importFromUrl(metadataConnection(), 'https://metadata.example.test/saml'))
+        ->toThrow(MetadataImportException::class, 'The identity provider metadata could not be imported.');
+
+    Http::assertSentCount(1);
+})->with([
+    'multiple choices 300' => 300,
+    'not modified 304' => 304,
+]);
 
 /**
  * @param  array<string, mixed>  $overrides

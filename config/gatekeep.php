@@ -36,6 +36,10 @@ return [
         'use_pkce' => true,
         'clock_skew_seconds' => 120,
         'jwks_cache_seconds' => 3600,
+        'discovery_cache_seconds' => 3600,
+    ],
+    'outbound' => [
+        'allowed_private_hosts' => [],
     ],
     'provisioning' => [
         'jit' => true,
