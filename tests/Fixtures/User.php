@@ -14,14 +14,6 @@ final class User extends Authenticatable
     protected $guarded = [];
 
     /**
-     * @var array<string, mixed>
-     */
-    protected $attributes = [
-        'name' => 'Test User',
-        'password' => 'test-password',
-    ];
-
-    /**
      * @return array<string, string>
      */
     protected function casts(): array

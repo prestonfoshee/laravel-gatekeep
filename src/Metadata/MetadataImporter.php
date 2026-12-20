@@ -45,19 +45,31 @@ final class MetadataImporter
         return $this->metadataFromParsed($parsed);
     }
 
+    public function fetchFromUrl(string $url): ImportedIdpMetadata
+    {
+        return $this->fromXml($this->fetch(trim($url)));
+    }
+
     public function importFromUrl(SsoConnection $connection, string $url): void
     {
         $url = trim($url);
 
-        $this->apply($connection, $this->fromXml($this->fetch($url)), $url);
+        $this->apply($connection, $this->fetchFromUrl($url), $url);
     }
 
-    public function apply(SsoConnection $connection, ImportedIdpMetadata $metadata, ?string $metadataUrl = null): void
-    {
+    /**
+     * @param  array<string, mixed>|null  $baseConfig
+     */
+    public function apply(
+        SsoConnection $connection,
+        ImportedIdpMetadata $metadata,
+        ?string $metadataUrl = null,
+        ?array $baseConfig = null,
+    ): void {
         $previous = $this->certificateBodies($this->configuredCertificates($connection));
         $imported = $this->certificateBodies($metadata->certificates);
 
-        $config = $connection->config;
+        $config = $baseConfig ?? $connection->config;
         $config['idp_entity_id'] = $metadata->entityId;
         $config['sso_url'] = $metadata->ssoUrl;
         $config['x509_certs'] = $metadata->certificates;

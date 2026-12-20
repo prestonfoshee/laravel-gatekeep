@@ -465,6 +465,7 @@ it('blocks oidc auto-linking when email_verified is false or omitted', function 
     $existing = User::query()->create([
         'name' => 'Existing Alice',
         'email' => 'alice@acme.com',
+        'password' => 'secret',
     ]);
     $started = startOidcLogin($connection);
     $token = oidcIdToken(['nonce' => $started['nonce']]);
@@ -501,6 +502,7 @@ it('links an existing user during oidc login when email_verified is true', funct
     $existing = User::query()->create([
         'name' => 'Existing Alice',
         'email' => 'alice@acme.com',
+        'password' => 'secret',
     ]);
     $started = startOidcLogin($connection);
     $token = oidcIdToken(['nonce' => $started['nonce']]);
@@ -519,6 +521,7 @@ it('clears stale id token email_verified when userinfo changes email without ema
     $victim = User::query()->create([
         'name' => 'Victim User',
         'email' => 'victim@acme.com',
+        'password' => 'secret',
     ]);
     $started = startOidcLogin($connection);
     $token = oidcIdToken([
@@ -613,6 +616,7 @@ it('does not propagate email_verified when attribute_map resolves email from a d
     $victim = User::query()->create([
         'name' => 'Victim User',
         'email' => 'victim@acme.com',
+        'password' => 'secret',
     ]);
 
     $started = startOidcLogin($connection);

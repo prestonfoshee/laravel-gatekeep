@@ -4,17 +4,21 @@ declare(strict_types=1);
 
 namespace Gatekeep\Tests;
 
-use Gatekeep\Admin\GatekeepAdminServiceProvider;
+use Closure;
 use Gatekeep\GatekeepServiceProvider;
 use Gatekeep\Tests\Fixtures\User;
 use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider as IlluminateServiceProvider;
-use Inertia\ServiceProvider as InertiaServiceProvider;
 
 abstract class AdminTestCase extends TestCase
 {
-    public static bool $registerAdminRoutes = true;
+    public static bool $adminEnabled = true;
+
+    /**
+     * @var (Closure(Application): void)|null
+     */
+    public static ?Closure $beforeBooted = null;
 
     /**
      * @param  Application  $app
@@ -27,9 +31,13 @@ abstract class AdminTestCase extends TestCase
         $app['config']->set('gatekeep.subdomain.base_domain', 'test');
         $app['config']->set('auth.providers.users.model', User::class);
         $app['config']->set('gatekeep.user_model', User::class);
+        $app['config']->set('gatekeep.admin.enabled', self::$adminEnabled);
 
-        if (! self::$registerAdminRoutes) {
-            $app['config']->set('gatekeep-admin.register_routes', false);
+        if (self::$beforeBooted !== null) {
+            $callback = self::$beforeBooted;
+            $app->booting(static function () use ($callback, $app): void {
+                $callback($app);
+            });
         }
     }
 
@@ -40,9 +48,7 @@ abstract class AdminTestCase extends TestCase
     protected function getPackageProviders($app)
     {
         return [
-            InertiaServiceProvider::class,
             GatekeepServiceProvider::class,
-            GatekeepAdminServiceProvider::class,
         ];
     }
 

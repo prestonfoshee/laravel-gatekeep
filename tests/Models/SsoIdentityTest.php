@@ -8,7 +8,11 @@ use Illuminate\Database\UniqueConstraintViolationException;
 
 it('links an idp subject to a local user', function () {
     $connection = ssoConnection();
-    $user = User::query()->create(['email' => 'alice@acme.com']);
+    $user = User::query()->create([
+        'name' => 'Alice Adams',
+        'email' => 'alice@acme.com',
+        'password' => 'secret',
+    ]);
 
     $identity = SsoIdentity::query()->create([
         'sso_connection_id' => $connection->id,
@@ -32,7 +36,11 @@ it('allows the same subject on a different connection only', function () {
         'name' => 'Globex',
         'domains' => ['globex.com'],
     ]);
-    $user = User::query()->create(['email' => 'alice@acme.com']);
+    $user = User::query()->create([
+        'name' => 'Alice Adams',
+        'email' => 'alice@acme.com',
+        'password' => 'secret',
+    ]);
 
     $attributes = [
         'subject' => 'name-id-1',
@@ -49,7 +57,11 @@ it('allows the same subject on a different connection only', function () {
 
 it('removes identities when the connection is deleted', function () {
     $connection = ssoConnection();
-    $user = User::query()->create(['email' => 'alice@acme.com']);
+    $user = User::query()->create([
+        'name' => 'Alice Adams',
+        'email' => 'alice@acme.com',
+        'password' => 'secret',
+    ]);
 
     SsoIdentity::query()->create([
         'sso_connection_id' => $connection->id,

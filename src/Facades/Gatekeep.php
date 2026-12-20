@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Facade;
  * @method static \Gatekeep\Gatekeep findUserUsing(\Closure $callback)
  * @method static \Gatekeep\Gatekeep createUsersUsing(\Closure $callback)
  * @method static \Gatekeep\Gatekeep updateUsersUsing(\Closure $callback)
+ * @method static \Gatekeep\Gatekeep authorizeAdminUsing(\Closure $callback)
+ * @method static \Gatekeep\Gatekeep resolveAdminTenantUsing(\Closure $callback)
  * @method static \Gatekeep\Gatekeep resetHooks()
  * @method static void routes()
  *

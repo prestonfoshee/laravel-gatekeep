@@ -117,6 +117,28 @@ arch('http classes are final')
     ->expect('Gatekeep\Http')
     ->toBeFinal();
 
+arch('admin http classes are final')
+    ->expect('Gatekeep\Admin\Http')
+    ->toBeFinal()
+    ->ignoring('Gatekeep\Admin\Http\Requests\Concerns');
+
+arch('admin request concerns are traits')
+    ->expect('Gatekeep\Admin\Http\Requests\Concerns')
+    ->toBeTraits();
+
+arch('admin support classes are final')
+    ->expect('Gatekeep\Admin\Support')
+    ->toBeFinal();
+
+arch('admin connection input is final readonly')
+    ->expect('Gatekeep\Admin\Support\ConnectionInput')
+    ->toBeFinal()
+    ->toBeReadonly();
+
+arch('admin does not depend on inertia')
+    ->expect('Gatekeep\Admin')
+    ->not->toUse('Inertia');
+
 arch('console commands are final')
     ->expect('Gatekeep\Console')
     ->toBeFinal();

@@ -65,7 +65,7 @@ it('updates the display name on the second login and keeps the same identity', f
 
 it('links an existing user only when the email domain belongs to the connection', function () {
     $connection = ssoConnection();
-    $existing = User::query()->create(['email' => 'alice@acme.com', 'name' => 'Old Name']);
+    $existing = User::query()->create(['email' => 'alice@acme.com', 'name' => 'Old Name', 'password' => 'secret']);
 
     $account = provisioner()->provision($connection, ssoUser(firstName: 'Alice', lastName: 'Adams'));
 
@@ -77,7 +77,7 @@ it('links an existing user only when the email domain belongs to the connection'
 
 it('refuses to link or jit-create a user from a foreign domain', function () {
     $connection = ssoConnection();
-    $foreign = User::query()->create(['email' => 'eve@evil.test', 'name' => 'Eve']);
+    $foreign = User::query()->create(['email' => 'eve@evil.test', 'name' => 'Eve', 'password' => 'secret']);
 
     expect(fn () => provisioner()->provision($connection, ssoUser(email: 'eve@evil.test')))
         ->toThrow(ProvisioningDenied::class);
@@ -107,7 +107,7 @@ it('lets the connection provisioning json override the global flags', function (
             'update_on_login' => true,
         ],
     ]);
-    $existing = User::query()->create(['email' => 'alice@acme.com', 'name' => 'Old Name']);
+    $existing = User::query()->create(['email' => 'alice@acme.com', 'name' => 'Old Name', 'password' => 'secret']);
 
     $account = provisioner()->provision($connection, ssoUser(firstName: 'Alice', lastName: null));
 
@@ -130,7 +130,7 @@ it('refuses to create a user outside the connection allowed domains', function (
         'domains' => ['acme.com', 'extra.test'],
         'provisioning' => ['allowed_domains' => ['acme.com']],
     ]);
-    $existing = User::query()->create(['email' => 'bob@extra.test', 'name' => 'Bob']);
+    $existing = User::query()->create(['email' => 'bob@extra.test', 'name' => 'Bob', 'password' => 'secret']);
 
     expect(fn () => provisioner()->provision($connection, ssoUser(email: 'bob@extra.test')))
         ->toThrow(ProvisioningDenied::class);

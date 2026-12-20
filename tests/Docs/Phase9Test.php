@@ -8,14 +8,14 @@ it('publishes the package version from the git tag and keeps path installs on de
     $composer = json_decode((string) file_get_contents($root.'/composer.json'), true);
     /** @var array<string, mixed> $demo */
     $demo = json_decode((string) file_get_contents($root.'/demo/composer.json'), true);
-    /** @var array<string, mixed> $admin */
-    $admin = json_decode((string) file_get_contents($root.'/packages/admin/composer.json'), true);
 
     expect($composer)->not->toHaveKey('version')
-        ->and($admin)->not->toHaveKey('version')
+        ->and(is_dir($root.'/packages/admin'))->toBeFalse()
+        ->and(is_file($root.'/src/Admin/Http/Controllers/SpaController.php'))->toBeTrue()
         ->and($composer['require']['web-token/jwt-library'] ?? null)->toBe('^4.3')
-        ->and($composer['require'] ?? [])->not->toHaveKey('inertiajs/inertia-laravel')
+        ->and(isset($composer['require']['inertiajs/inertia-laravel']))->toBeFalse()
         ->and($composer['require'] ?? [])->not->toHaveKey('stancl/tenancy')
+        ->and($composer['require-dev'] ?? [])->not->toHaveKey('prestonfoshee/laravel-gatekeep-admin')
         ->and($composer['scripts']['test:coverage'] ?? null)->toContain('--min=90')
         ->and($composer['scripts']['test:mutate'] ?? null)->toContain('--mutate')
         ->and($composer['scripts']['test:mutate'] ?? null)->toContain('--min=65')
@@ -37,7 +37,8 @@ it('publishes the package version from the git tag and keeps path installs on de
     }
 
     expect($pinned['prestonfoshee/laravel-gatekeep'] ?? null)->toBe('dev-main')
-        ->and($pinned['prestonfoshee/laravel-gatekeep-admin'] ?? null)->toBe('dev-main');
+        ->and($pinned)->not->toHaveKey('prestonfoshee/laravel-gatekeep-admin')
+        ->and($demo['require'] ?? [])->not->toHaveKey('prestonfoshee/laravel-gatekeep-admin');
 });
 
 it('maps each section 8 control to a test file that exists', function () {

@@ -1,11 +1,11 @@
 /vendor
 /node_modules
-/packages/admin/node_modules
+/resources/admin/node_modules
 /docs/node_modules
 /docs/.vitepress/dist
 /docs/.vitepress/cache
-/packages/admin/coverage
-/packages/admin/.vite
+/resources/admin/coverage
+/resources/admin/.vite
 composer.lock
 .phpunit.cache
 .phpunit.result.cache
