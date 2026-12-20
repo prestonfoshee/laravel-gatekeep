@@ -23,8 +23,13 @@ final class DiscoverController
 
     public function __invoke(Request $request): JsonResponse|RedirectResponse
     {
-        $email = $request->input('email');
-        $email = is_string($email) ? $email : null;
+        $rawEmail = $request->input('email');
+
+        if ($rawEmail !== null && ! is_string($rawEmail)) {
+            return $this->noSso();
+        }
+
+        $email = $rawEmail;
         $tenantKey = $this->tenants->resolve($request, $email);
 
         if ($tenantKey === null) {
@@ -62,19 +67,19 @@ final class DiscoverController
             return null;
         }
 
-        $domain = $email === null ? null : DomainNormalizer::fromEmail($email);
-
-        if ($domain !== null) {
-            $matched = $connections->first(
-                fn (SsoConnection $connection): bool => in_array($domain, $connection->domains, true),
-            );
-
-            if ($matched !== null) {
-                return $matched;
-            }
+        if ($email === null) {
+            return $connections->first();
         }
 
-        return $connections->first();
+        $domain = DomainNormalizer::fromEmail($email);
+
+        if ($domain === null) {
+            return null;
+        }
+
+        return $connections->first(
+            fn (SsoConnection $connection): bool => in_array($domain, $connection->domains, true),
+        );
     }
 
     private function noSso(): JsonResponse
