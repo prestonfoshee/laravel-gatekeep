@@ -43,8 +43,8 @@ it('provisions and logs in from a signed assertion', function () {
 
     expect(session()->getId())->not->toBe($before)
         ->and($user)->not->toBeNull()
-        ->and($user?->first_name)->toBe('Alice')
-        ->and($user?->last_name)->toBe('Adams')
+        ->and($user?->name)->toBe('Alice Adams')
+        ->and($user?->email_verified_at)->not->toBeNull()
         ->and(SsoIdentity::query()->where('subject', 'alice@acme.com')->where('user_id', $user?->getKey())->exists())->toBeTrue()
         ->and(Auth::user()?->email)->toBe('alice@acme.com');
 

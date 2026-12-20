@@ -15,35 +15,11 @@ final class ConfigurableAttributeMapper implements AttributeMapper
         $preset = $this->preset($connection);
         $overrides = $this->overrides($connection);
 
-        $email = $this->first($rawAttributes, $overrides['email'] ?? $preset['email']);
-        $firstName = $this->first($rawAttributes, $overrides['first_name'] ?? $preset['first_name']);
-        $lastName = $this->first($rawAttributes, $overrides['last_name'] ?? $preset['last_name']);
-        $groups = $this->many($rawAttributes, $overrides['groups'] ?? $preset['groups']);
-
-        $attributes = [];
-
-        if ($email !== null) {
-            $attributes['email'] = $email;
-        }
-
-        if ($firstName !== null) {
-            $attributes['first_name'] = $firstName;
-        }
-
-        if ($lastName !== null) {
-            $attributes['last_name'] = $lastName;
-        }
-
-        if ($groups !== []) {
-            $attributes['groups'] = $groups;
-        }
-
         return new MappedAttributes(
-            email: $email,
-            firstName: $firstName,
-            lastName: $lastName,
-            groups: $groups,
-            attributes: $attributes,
+            email: $this->first($rawAttributes, $overrides['email'] ?? $preset['email']),
+            firstName: $this->first($rawAttributes, $overrides['first_name'] ?? $preset['first_name']),
+            lastName: $this->first($rawAttributes, $overrides['last_name'] ?? $preset['last_name']),
+            groups: $this->many($rawAttributes, $overrides['groups'] ?? $preset['groups']),
         );
     }
 

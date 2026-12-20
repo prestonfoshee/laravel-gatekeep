@@ -273,6 +273,14 @@ final class OidcDriver implements ProtocolDriver
             $merged[$key] = $value;
         }
 
+        if (
+            array_key_exists('email', $userinfo)
+            && ! array_key_exists('email_verified', $userinfo)
+            && ($claims['email'] ?? null) !== $userinfo['email']
+        ) {
+            unset($merged['email_verified']);
+        }
+
         return $merged;
     }
 
@@ -317,6 +325,12 @@ final class OidcDriver implements ProtocolDriver
             throw new SsoException('The identity provider did not return an email address.');
         }
 
+        $emailVerified = is_string($claims['email'] ?? null)
+            && trim($claims['email']) === $email
+            && is_bool($claims['email_verified'] ?? null)
+            ? $claims['email_verified']
+            : null;
+
         return new SsoUser(
             id: $subject,
             email: $email,
@@ -324,6 +338,7 @@ final class OidcDriver implements ProtocolDriver
             lastName: $this->name($mapped->lastName),
             groups: $this->groups($mapped->groups),
             raw: $claims,
+            emailVerified: $emailVerified,
         );
     }
 

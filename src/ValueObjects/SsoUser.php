@@ -17,5 +17,6 @@ final readonly class SsoUser
         public ?string $lastName,
         public array $groups,
         public array $raw,
+        public ?bool $emailVerified = null,
     ) {}
 }

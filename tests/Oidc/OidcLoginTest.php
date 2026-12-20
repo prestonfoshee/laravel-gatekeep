@@ -87,8 +87,8 @@ it('logs in and provisions from an authorization code', function () {
 
     expect(session()->getId())->not->toBe($before)
         ->and($user)->not->toBeNull()
-        ->and($user?->first_name)->toBe('Alice')
-        ->and($user?->last_name)->toBe('Adams')
+        ->and($user?->name)->toBe('Alice Adams')
+        ->and($user?->email_verified_at)->not->toBeNull()
         ->and(SsoIdentity::query()->where('subject', 'user-1')->where('user_id', $user?->getKey())->exists())->toBeTrue()
         ->and(Auth::user()?->email)->toBe('alice@acme.com')
         ->and($seen)->toBe(['engineering'])
@@ -417,6 +417,253 @@ it('rate limits the oidc callback', function () {
 
     $this->get(route('gatekeep.oidc.callback', $connection, false))->assertStatus(422);
     $this->get(route('gatekeep.oidc.callback', $connection, false))->assertStatus(429);
+});
+
+it('populates emailVerified from the boolean email_verified claim and rejects non-boolean values', function (mixed $claimValue, ?bool $expected) {
+    $connection = oidcConnection();
+    $started = startOidcLogin($connection);
+    $discovery = oidcDiscovery();
+    unset($discovery['userinfo_endpoint']);
+
+    $claims = [
+        'nonce' => $started['nonce'],
+        'email' => 'alice@acme.com',
+        'given_name' => 'Alice',
+        'family_name' => 'Adams',
+    ];
+
+    if ($claimValue !== '__omit__') {
+        $claims['email_verified'] = $claimValue;
+    }
+
+    $token = oidcIdToken($claims);
+
+    Cache::flush();
+    fakeOidc(fn (Request $request) => oidcHttp($request, [
+        'discovery' => $discovery,
+        'id_token' => $token,
+    ]));
+
+    $request = Illuminate\Http\Request::create(route('gatekeep.oidc.callback', $connection), 'GET', [
+        'state' => $started['state'],
+        'code' => 'auth-code',
+    ]);
+
+    $ssoUser = app(OidcDriver::class)->handleCallback($connection, $request);
+
+    expect($ssoUser->emailVerified)->toBe($expected);
+})->with([
+    'boolean true' => [true, true],
+    'boolean false' => [false, false],
+    'omitted' => ['__omit__', null],
+    'string true' => ['true', null],
+    'integer one' => [1, null],
+]);
+
+it('blocks oidc auto-linking when email_verified is false or omitted', function (?bool $emailVerified) {
+    $connection = oidcConnection();
+    $existing = User::query()->create([
+        'name' => 'Existing Alice',
+        'email' => 'alice@acme.com',
+    ]);
+    $started = startOidcLogin($connection);
+    $token = oidcIdToken(['nonce' => $started['nonce']]);
+    $userinfo = [
+        'sub' => 'user-1',
+        'email' => 'alice@acme.com',
+        'given_name' => 'Alice',
+        'family_name' => 'Adams',
+    ];
+
+    if ($emailVerified !== null) {
+        $userinfo['email_verified'] = $emailVerified;
+    }
+
+    fakeOidc(fn (Request $request) => oidcHttp($request, [
+        'id_token' => $token,
+        'userinfo' => $userinfo,
+    ]));
+
+    callbackOidc($connection, $started['state'])
+        ->assertStatus(403)
+        ->assertJsonPath('error_code', 'provisioning_denied');
+
+    $this->assertGuest();
+    expect($existing->fresh()?->ssoIdentities()->exists())->toBeFalse()
+        ->and(SsoIdentity::query()->count())->toBe(0);
+})->with([
+    'explicitly false' => [false],
+    'omitted' => [null],
+]);
+
+it('links an existing user during oidc login when email_verified is true', function () {
+    $connection = oidcConnection();
+    $existing = User::query()->create([
+        'name' => 'Existing Alice',
+        'email' => 'alice@acme.com',
+    ]);
+    $started = startOidcLogin($connection);
+    $token = oidcIdToken(['nonce' => $started['nonce']]);
+
+    fakeOidc(fn (Request $request) => oidcHttp($request, ['id_token' => $token]));
+
+    callbackOidc($connection, $started['state'])->assertRedirect('/account');
+
+    $this->assertAuthenticatedAs($existing);
+    expect($existing->fresh()?->ssoIdentities()->where('subject', 'user-1')->exists())->toBeTrue()
+        ->and($existing->fresh()?->name)->toBe('Alice Adams');
+});
+
+it('clears stale id token email_verified when userinfo changes email without email_verified', function () {
+    $connection = oidcConnection();
+    $victim = User::query()->create([
+        'name' => 'Victim User',
+        'email' => 'victim@acme.com',
+    ]);
+    $started = startOidcLogin($connection);
+    $token = oidcIdToken([
+        'nonce' => $started['nonce'],
+        'email' => 'attacker@acme.com',
+        'email_verified' => true,
+    ]);
+
+    fakeOidc(fn (Request $request) => oidcHttp($request, [
+        'id_token' => $token,
+        'userinfo' => [
+            'sub' => 'user-1',
+            'email' => 'victim@acme.com',
+            'given_name' => 'Attacker',
+            'family_name' => 'User',
+        ],
+    ]));
+
+    callbackOidc($connection, $started['state'])
+        ->assertStatus(403)
+        ->assertJsonPath('error_code', 'provisioning_denied');
+
+    $this->assertGuest();
+    expect($victim->fresh()?->ssoIdentities()->exists())->toBeFalse()
+        ->and(SsoIdentity::query()->count())->toBe(0);
+
+    // Also verify JIT creation does not mark the unverified userinfo email as verified.
+    $victim->delete();
+    $second = startOidcLogin($connection);
+    $secondToken = oidcIdToken([
+        'sub' => 'user-2',
+        'nonce' => $second['nonce'],
+        'email' => 'attacker@acme.com',
+        'email_verified' => true,
+    ]);
+
+    fakeOidc(fn (Request $request) => oidcHttp($request, [
+        'id_token' => $secondToken,
+        'userinfo' => [
+            'sub' => 'user-2',
+            'email' => 'new-unverified@acme.com',
+            'given_name' => 'New',
+            'family_name' => 'User',
+        ],
+    ]));
+
+    $request = Illuminate\Http\Request::create(route('gatekeep.oidc.callback', $connection), 'GET', [
+        'state' => $second['state'],
+        'code' => 'auth-code',
+    ]);
+    $ssoUser = app(OidcDriver::class)->handleCallback($connection, $request);
+
+    expect($ssoUser->email)->toBe('new-unverified@acme.com')
+        ->and($ssoUser->emailVerified)->toBeNull();
+});
+
+it('preserves id token email_verified when userinfo repeats the same email without email_verified', function () {
+    $connection = oidcConnection();
+    $started = startOidcLogin($connection);
+    $token = oidcIdToken([
+        'nonce' => $started['nonce'],
+        'email' => 'alice@acme.com',
+        'email_verified' => true,
+    ]);
+
+    fakeOidc(fn (Request $request) => oidcHttp($request, [
+        'id_token' => $token,
+        'userinfo' => [
+            'sub' => 'user-1',
+            'email' => 'alice@acme.com',
+            'given_name' => 'Alice',
+            'family_name' => 'Adams',
+        ],
+    ]));
+
+    $request = Illuminate\Http\Request::create(route('gatekeep.oidc.callback', $connection), 'GET', [
+        'state' => $started['state'],
+        'code' => 'auth-code',
+    ]);
+    $ssoUser = app(OidcDriver::class)->handleCallback($connection, $request);
+
+    expect($ssoUser->email)->toBe('alice@acme.com')
+        ->and($ssoUser->emailVerified)->toBeTrue();
+});
+
+it('does not propagate email_verified when attribute_map resolves email from a different claim', function () {
+    $connection = oidcConnection([
+        'attribute_map' => [
+            'email' => 'custom_email',
+        ],
+    ]);
+    $victim = User::query()->create([
+        'name' => 'Victim User',
+        'email' => 'victim@acme.com',
+    ]);
+
+    $started = startOidcLogin($connection);
+    $discovery = oidcDiscovery();
+    unset($discovery['userinfo_endpoint']);
+    $token = oidcIdToken([
+        'nonce' => $started['nonce'],
+        'email' => 'verified@acme.com',
+        'email_verified' => true,
+        'custom_email' => 'victim@acme.com',
+        'given_name' => 'Attacker',
+        'family_name' => 'User',
+    ]);
+
+    Cache::flush();
+    fakeOidc(fn (Request $request) => oidcHttp($request, [
+        'discovery' => $discovery,
+        'id_token' => $token,
+    ]));
+
+    $request = Illuminate\Http\Request::create(route('gatekeep.oidc.callback', $connection), 'GET', [
+        'state' => $started['state'],
+        'code' => 'auth-code',
+    ]);
+    $ssoUser = app(OidcDriver::class)->handleCallback($connection, $request);
+
+    expect($ssoUser->email)->toBe('victim@acme.com')
+        ->and($ssoUser->emailVerified)->toBeNull();
+
+    // End-to-end callback refuses to auto-link the existing victim account.
+    $second = startOidcLogin($connection);
+    $secondToken = oidcIdToken([
+        'nonce' => $second['nonce'],
+        'email' => 'verified@acme.com',
+        'email_verified' => true,
+        'custom_email' => 'victim@acme.com',
+    ]);
+
+    Cache::flush();
+    fakeOidc(fn (Request $request) => oidcHttp($request, [
+        'discovery' => $discovery,
+        'id_token' => $secondToken,
+    ]));
+
+    callbackOidc($connection, $second['state'])
+        ->assertStatus(403)
+        ->assertJsonPath('error_code', 'provisioning_denied');
+
+    $this->assertGuest();
+    expect($victim->fresh()?->ssoIdentities()->exists())->toBeFalse()
+        ->and(SsoIdentity::query()->count())->toBe(0);
 });
 
 /**
