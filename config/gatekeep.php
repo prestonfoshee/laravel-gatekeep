@@ -69,4 +69,9 @@ return [
         'login_per_minute' => 60,
         'metadata_per_minute' => 60,
     ],
+    'admin' => [
+        'enabled' => false,
+        'route_prefix' => 'sso/admin',
+        'middleware' => ['web', 'auth'],
+    ],
 ];

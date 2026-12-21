@@ -9,6 +9,7 @@ use Gatekeep\Http\CsrfExemption;
 use Gatekeep\Models\SsoConnection;
 use Gatekeep\ValueObjects\SsoUser;
 use Illuminate\Contracts\Auth\Authenticatable;
+use Illuminate\Http\Request;
 use Illuminate\Routing\RouteCollectionInterface;
 use Illuminate\Routing\Router;
 
@@ -33,6 +34,16 @@ final class Gatekeep
      * @var (Closure(Authenticatable, SsoConnection, SsoUser): bool)|null
      */
     private ?Closure $userUpdater = null;
+
+    /**
+     * @var (Closure(Authenticatable, string): bool)|null
+     */
+    private ?Closure $adminAuthorizer = null;
+
+    /**
+     * @var (Closure(Request): mixed)|null
+     */
+    private ?Closure $adminTenantResolver = null;
 
     private bool $routesRegistered = false;
 
@@ -94,6 +105,26 @@ final class Gatekeep
     }
 
     /**
+     * @param  Closure(Authenticatable, string): bool  $callback
+     */
+    public function authorizeAdminUsing(Closure $callback): self
+    {
+        $this->adminAuthorizer = $callback;
+
+        return $this;
+    }
+
+    /**
+     * @param  Closure(Request): mixed  $callback
+     */
+    public function resolveAdminTenantUsing(Closure $callback): self
+    {
+        $this->adminTenantResolver = $callback;
+
+        return $this;
+    }
+
+    /**
      * @return (Closure(SsoConnection, SsoUser): ?Authenticatable)|null
      */
     public function userFinder(): ?Closure
@@ -117,12 +148,30 @@ final class Gatekeep
         return $this->userUpdater;
     }
 
+    /**
+     * @return (Closure(Authenticatable, string): bool)|null
+     */
+    public function adminAuthorizer(): ?Closure
+    {
+        return $this->adminAuthorizer;
+    }
+
+    /**
+     * @return (Closure(Request): mixed)|null
+     */
+    public function adminTenantResolver(): ?Closure
+    {
+        return $this->adminTenantResolver;
+    }
+
     public function resetHooks(): self
     {
         $this->groupMapper = null;
         $this->userFinder = null;
         $this->userCreator = null;
         $this->userUpdater = null;
+        $this->adminAuthorizer = null;
+        $this->adminTenantResolver = null;
 
         return $this;
     }

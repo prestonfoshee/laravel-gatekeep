@@ -27,9 +27,11 @@ use Gatekeep\Saml\SamlDriver;
 use Gatekeep\Support\DnsHostResolver;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
 use Spatie\LaravelPackageTools\Package;
@@ -128,6 +130,7 @@ final class GatekeepServiceProvider extends PackageServiceProvider
         $this->registerMiddleware();
         $this->registerRateLimiters();
         $this->registerRoutes();
+        $this->registerAdmin();
         $this->schedulePrune();
         $this->scheduleMetadataRefresh();
     }
@@ -144,6 +147,44 @@ final class GatekeepServiceProvider extends PackageServiceProvider
         }
 
         $this->app->make(Gatekeep::class)->routes();
+    }
+
+    private function registerAdmin(): void
+    {
+        if (config('gatekeep.admin.enabled') !== true) {
+            return;
+        }
+
+        $this->registerAdminGate();
+        $this->registerAdminRoutes();
+    }
+
+    private function registerAdminGate(): void
+    {
+        $this->app->booted(function (): void {
+            if (Gate::has('manageSso')) {
+                return;
+            }
+
+            Gate::define('manageSso', function (mixed $user, mixed $tenantKey = null): bool {
+                if (! $user instanceof Authenticatable || ! is_string($tenantKey) || $tenantKey === '') {
+                    return false;
+                }
+
+                $authorizer = app(Gatekeep::class)->adminAuthorizer();
+
+                if ($authorizer === null) {
+                    return false;
+                }
+
+                return $authorizer($user, $tenantKey) === true;
+            });
+        });
+    }
+
+    private function registerAdminRoutes(): void
+    {
+        $this->loadRoutesFrom(__DIR__.'/../routes/admin.php');
     }
 
     private function registerRateLimiters(): void

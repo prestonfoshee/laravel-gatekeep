@@ -12,7 +12,6 @@
         "laravel/sanctum": "^4.0",
         "laravel/tinker": "^2.10.1",
         "prestonfoshee/laravel-gatekeep": "@dev",
-        "prestonfoshee/laravel-gatekeep-admin": "@dev",
         "tightenco/ziggy": "^2.0"
     },
     "require-dev": {
@@ -45,16 +44,6 @@
                 "symlink": true,
                 "versions": {
                     "prestonfoshee/laravel-gatekeep": "dev-main"
-                }
-            }
-        },
-        {
-            "type": "path",
-            "url": "../packages/admin",
-            "options": {
-                "symlink": true,
-                "versions": {
-                    "prestonfoshee/laravel-gatekeep-admin": "dev-main"
                 }
             }
         }

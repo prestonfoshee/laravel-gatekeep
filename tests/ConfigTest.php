@@ -43,5 +43,8 @@ it('merges the published gatekeep config', function () {
         ->and(config('gatekeep.audit.retention_days'))->toBe(90)
         ->and(config('gatekeep.redirect.allowed_hosts'))->toBe([])
         ->and(config('gatekeep.rate_limits.discover_per_minute'))->toBe(10)
-        ->and(config('gatekeep.rate_limits.acs_per_minute'))->toBe(30);
+        ->and(config('gatekeep.rate_limits.acs_per_minute'))->toBe(30)
+        ->and(config('gatekeep.admin.enabled'))->toBeFalse()
+        ->and(config('gatekeep.admin.route_prefix'))->toBe('sso/admin')
+        ->and(config('gatekeep.admin.middleware'))->toBe(['web', 'auth']);
 });
